@@ -52,7 +52,7 @@ The local setups below authenticate with a DreamFactory API key instead of OAuth
      -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1.0.0"}}}'
    ```
 
-   You want `HTTP/1.1 200` (or `HTTP/2 200`) and an `MCP-Session-Id` header. Anything else, see [Troubleshooting](#troubleshooting) before going further.
+   You want a `200` status and a JSON body whose `serverInfo` names your service, for example `"DreamFactory MCP (<service-name>)"`. On 7.7.1+ the daemon is stateless by default, so the response may have no `MCP-Session-Id` header. That is expected. For any other result, see [Troubleshooting](#troubleshooting) before going further.
 
 :::tip URL rules
 Use `https://<host>/mcp/<service-name>` exactly: the scheme clients actually reach (usually `https`), **no trailing slash**, and not `/api/v2/...`. A redirect (from `http` to `https`, or to add or remove a slash) turns the client's `POST` into a `GET`, which DreamFactory answers with `405`.
@@ -158,7 +158,7 @@ If DreamFactory must stay on a private network, use a local setup above. Organiz
 5. Ask "List the tables in my database". LM Studio asks for confirmation before each tool call. Approve it, or allow that tool for the rest of the session.
 
 :::caution Use the API key, not the OAuth login, in LM Studio
-If you leave out `headers`, LM Studio attempts the OAuth login. The browser may show DreamFactory's "you are authenticated" page, and LM Studio can still fail afterwards with **Authentication failed: SSE error: Non-200 status code (405)**. Using the API key header avoids that flow entirely. If you need per-user OAuth with a local model, connect through the [`mcp-remote` bridge](#claude-desktop-local-config) instead, using `command`/`args` in LM Studio's `mcp.json` exactly as shown for Claude Desktop.
+If you leave out `headers`, LM Studio attempts the OAuth login. DreamFactory completes its side: the client registers and the browser shows DreamFactory's "you are authenticated" page. But in our testing (LM Studio 0.4.29), LM Studio's own callback handler fails before it exchanges the code for a token. LM Studio then keeps showing **Complete sign-in**, or on some versions fails with **Authentication failed: SSE error: Non-200 status code (405)**, because its token-less request is rejected and the SSE fallback gets a `405`. Using the API key header avoids that flow entirely. If you need per-user OAuth with a local model, connect through the [`mcp-remote` bridge](#claude-desktop-local-config) instead, using `command`/`args` in LM Studio's `mcp.json` exactly as shown for Claude Desktop.
 :::
 
 ## Troubleshooting
