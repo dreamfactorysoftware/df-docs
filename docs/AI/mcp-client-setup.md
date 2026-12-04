@@ -52,7 +52,7 @@ The local setups below authenticate with a DreamFactory API key instead of OAuth
      -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1.0.0"}}}'
    ```
 
-   You want `HTTP/1.1 200` (or `HTTP/2 200`) and an `MCP-Session-Id` header. Anything else, see [Troubleshooting](#troubleshooting) before going further.
+   You want a `200` status and a JSON body whose `serverInfo` names your service, for example `"DreamFactory MCP (<service-name>)"`. On 7.7.1+ the daemon is stateless by default, so the response may have no `MCP-Session-Id` header. That is expected. For any other result, see [Troubleshooting](#troubleshooting) before going further.
 
 :::tip URL rules
 Use `https://<host>/mcp/<service-name>` exactly: the scheme clients actually reach (usually `https`), **no trailing slash**, and not `/api/v2/...`. A redirect (from `http` to `https`, or to add or remove a slash) turns the client's `POST` into a `GET`, which DreamFactory answers with `405`.
