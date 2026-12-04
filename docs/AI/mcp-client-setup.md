@@ -52,13 +52,35 @@ The local setups below authenticate with a DreamFactory API key instead of OAuth
      -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1.0.0"}}}'
    ```
 
-   You want a `200` status and a JSON body whose `serverInfo` names your service, for example `"DreamFactory MCP (<service-name>)"`. On 7.7.1+ the daemon is stateless by default, so the response may have no `MCP-Session-Id` header. That is expected. For any other result, see [Troubleshooting](#troubleshooting) before going further.
+   You want a `200` status and a JSON body whose `serverInfo` names your service, for example `"DreamFactory MCP (<service-name>)"`. On 7.7.1+ the daemon is stateless by default, so the response may have no `MCP-Session-Id` header. That is expected. For any other result, find it in [Reading the curl result](#reading-the-curl-result) before going further.
 
 :::tip URL rules
 Use `https://<host>/mcp/<service-name>` exactly: the scheme clients actually reach (usually `https`), **no trailing slash**, and not `/api/v2/...`. A redirect (from `http` to `https`, or to add or remove a slash) turns the client's `POST` into a `GET`, which DreamFactory answers with `405`.
 :::
 
 Keep the key out of shared files and screenshots. Anyone with it can open MCP sessions with the app's role. See [API Key Authentication for MCP](./mcp-api-key-auth.md) for how to rotate or revoke it.
+
+### Reading the curl result
+
+Match the status line and the `message` in the JSON body:
+
+| What `curl` shows | What it means | Fix |
+|---|---|---|
+| `200` and `"serverInfo":{"name":"DreamFactory MCP (<service-name>)"...}` | Everything works: URL, network, key, and role | If a client still fails, its config differs from the `curl` command. Compare the URL character by character, and check that the key is in `headers` (LM Studio) or `--header` (bridge, Claude Code) |
+| `401` and `Unauthorized: API key required (X-DreamFactory-API-Key header)` | The request reached the service but carried no key | Check the header name is exactly `X-DreamFactory-API-Key` and that the key isn't empty |
+| `401` and `Unauthorized: Invalid API key` | The key doesn't match any app | Copy the key again from **Apps**. A regenerated key replaces the old one. Also check the app is **active** and has a **role** |
+| `401` and `Unauthorized: Bearer token required` | Either **Allow API Key Authentication** is off for this service, or no MCP service has that name | Turn the switch on and save. Then check the service name against `mcp_endpoint` on the service's **API Docs** tab |
+| `403` and `"code":-32003` / `Forbidden: role #N has no access to MCP service '<service-name>'` | **Require Role Access** is on and the key's role has no grant on the MCP service | Grant the role access to the MCP service (**Roles** → **Access**, or the MCP service page), or turn the switch off |
+| `400` and `No session token (JWT) or API Key detected in request` | The URL points at the REST API (`/api/v2/...`) | Use `https://<host>/mcp/<service-name>` |
+| `405` and `Method Not Allowed: server-initiated SSE stream is not offered (POST only)` | DreamFactory received a `GET`, not a `POST` | Make sure the command has `-X POST` and the `-d` body. In a client, a redirect can turn the `POST` into a `GET`. See the next row |
+| `301`, `302`, `307`, or `308` with a `location:` header | Something in front of DreamFactory redirects the URL, usually `http`→`https` | Use the URL from the `location:` header exactly |
+| `503` | The MCP daemon is not running | See [Deploying the MCP Server](./mcp-server-deployment.md#verifying-the-install) |
+| `504` and `MCP daemon did not respond` | The daemon is running but too slow to answer | See [Deploying the MCP Server](./mcp-server-deployment.md#troubleshooting) |
+| `curl: (6) Could not resolve host` | This machine can't resolve DreamFactory's hostname | Fix DNS, or test with the hostname or IP address that this machine uses to reach DreamFactory |
+| `curl: (7) Failed to connect` or `curl: (28) ... timed out` | The network path is blocked | Check the firewall, VPN, and DMZ rules between this machine and DreamFactory |
+| `curl: (60) SSL certificate problem` | DreamFactory's certificate comes from a CA this machine doesn't trust, usually an internal CA | Retry with `--cacert /path/to/internal-ca.pem`. For the bridge, set `NODE_EXTRA_CA_CERTS`. For LM Studio and Claude Code, trust the CA in the operating system |
+
+If your result isn't in this table, send the complete `curl` output to DreamFactory support. Replace the API key with `<key>` first.
 
 ## Claude Desktop (local config)
 
@@ -167,18 +189,7 @@ If you leave out `headers`, LM Studio attempts the OAuth login. DreamFactory com
 
 This error hides the real problem. MCP clients first send a `POST` to the endpoint (Streamable HTTP). If that `POST` fails for any reason, they retry with the legacy SSE transport, which sends a `GET`. DreamFactory's MCP endpoint does not accept `GET`, so it answers `405`, and that is the only error the client shows.
 
-To find out why the `POST` failed, run the [`curl` test](#before-you-start-api-key-authentication) from the same machine, then match the status code:
-
-| `curl` result | Cause | Fix |
-|---|---|---|
-| `200` | URL, network, and key are fine | The client config is wrong: check the URL character by character and make sure the key is in `headers` (LM Studio) or `--header` (bridge, Claude Code) |
-| `401` with OAuth discovery info | API key auth is off for this service, or the header is missing | Turn on **Allow API Key Authentication**, save, and resend the header |
-| `401` / `403` mentioning the key or app | The key is wrong, the app is inactive, or the app has no role | Copy the key again, activate the app, and assign a role |
-| `403` with JSON-RPC error `-32003` | **Require Role Access** is on and the role has no access to the MCP service | Grant the role access to the MCP service, or turn the switch off |
-| `301` / `302` / `308` | Redirect: `http`→`https`, or a trailing slash | Use the final URL exactly as the `Location` header shows |
-| `404` | Wrong service name or path | Copy `mcp_endpoint` from the service's **API Docs** tab |
-| `503` | The MCP daemon is not running | See [Deploying the MCP Server](./mcp-server-deployment.md#verifying-the-install) |
-| Timeout or connection refused | The client machine can't reach DreamFactory | Check the firewall, VPN, and DNS between the client and the DreamFactory host |
+To find out why the `POST` failed, run the [`curl` test](#before-you-start-api-key-authentication) from the same machine, then look up the result in [Reading the curl result](#reading-the-curl-result).
 
 If you are using OAuth rather than an API key and `curl` with the key works, the OAuth token is being rejected. The usual causes are an `APP_URL` that doesn't match the URL the client uses (including `http` vs `https`) and a non-admin user whose role has no access to the MCP service. Run the [health endpoint](./mcp-server-deployment.md#verifying-the-install) to check `APP_URL`.
 
