@@ -96,7 +96,11 @@ The Agent will connect to the MCP server using the mcp_endpoint and return the a
 
 ### Claude Desktop
 
-Claude Desktop connects to a remote DreamFactory MCP server through **Settings → Connectors**. DreamFactory supports Dynamic Client Registration (DCR), so you typically paste the MCP endpoint and let Claude register itself — you do not have to paste the OAuth client id and secret.
+Claude Desktop connects to a remote DreamFactory MCP server through **Settings → Connectors**.
+
+:::note DreamFactory on a private network?
+Connectors are run by Anthropic's cloud, so DreamFactory must be reachable from the internet. If it sits in a DMZ or behind a firewall, use Claude Desktop's local config file, Claude Code, or LM Studio instead. See [Connecting Claude and LM Studio to MCP](./mcp-client-setup.md).
+::: DreamFactory supports Dynamic Client Registration (DCR), so you typically paste the MCP endpoint and let Claude register itself — you do not have to paste the OAuth client id and secret.
 
 **Requirements:**
 
@@ -125,7 +129,7 @@ Claude Desktop connects to a remote DreamFactory MCP server through **Settings �
 5. After login, the connector is active. Ask Claude to list tables or query a service the connecting user's role can reach.
 
 :::tip
-If you see `redirect_uri is not registered for this client`, the usual cause is a busy loopback port, not a missing Claude callback. Native clients (Claude Desktop, Cursor, VS Code) listen on `http://127.0.0.1:<port>/`. See [Deploying the MCP Server](./mcp-server-deployment.md#connecting-a-client).
+Connectors added in Settings receive the OAuth code at `https://claude.ai/api/mcp/auth_callback`, which DreamFactory registers through DCR. Local clients such as Cursor, VS Code, and Claude Code listen on a loopback port instead (`http://127.0.0.1:<port>/`). If one of those shows `redirect_uri is not registered for this client`, the usual cause is a busy loopback port. See [Deploying the MCP Server](./mcp-server-deployment.md#connecting-a-client).
 :::
 
 ### Cursor and VS Code

@@ -545,7 +545,7 @@ Example VS Code `mcp.json`:
 ```
 
 :::note
-Native clients (VS Code, Cursor, Claude Desktop) receive the OAuth code on a rotating `http://127.0.0.1:<port>/` listener. If you see `redirect_uri is not registered for this client`, free up the client's preferred fixed port (VS Code uses `33418`) and reconnect.
+Local clients (VS Code, Cursor, Claude Code) receive the OAuth code on a rotating `http://127.0.0.1:<port>/` listener. If you see `redirect_uri is not registered for this client`, free up the client's preferred fixed port (VS Code uses `33418`) and reconnect. Connectors added in claude.ai or Claude Desktop **Settings → Connectors** are different: Anthropic's cloud runs them, they receive the code at `https://claude.ai/api/mcp/auth_callback`, and DreamFactory must be reachable from the internet. For private networks, see [Connecting Claude and LM Studio to MCP](./mcp-client-setup.md).
 :::
 
 :::info 7.7.1+: new services start with Require Role Access on
