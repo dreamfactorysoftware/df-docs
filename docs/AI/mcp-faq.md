@@ -87,7 +87,7 @@ The response includes an `MCP-Session-Id` header — include this in all subsequ
 
 ## What AI clients are supported?
 
-Any MCP-compatible client: **ChatGPT**, **Claude Desktop**, **Cursor**, or any custom client implementing the MCP protocol.
+Any MCP-compatible client: **ChatGPT**, **Claude Desktop**, **Claude Code**, **LM Studio**, **Cursor**, or any custom client implementing the MCP protocol. For Claude and LM Studio setup, including instances on a private network, see [Connecting Claude and LM Studio to MCP](mcp-client-setup.md).
 
 ## Can I use a custom login page for MCP OAuth?
 
