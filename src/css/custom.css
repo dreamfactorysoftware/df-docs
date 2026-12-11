@@ -4,16 +4,118 @@
  * work well for content-centric websites.
  */
 
-/* You can override the default Infima variables here. */
+/* DreamFactory brand, December 2026. Tokens from dreamfactory-colors.css in the brand pack.
+   Black and white with warm greys; the Docs section accent (#3D5A7A) is the one colour. */
 :root {
-  --ifm-color-primary: #ff8c5a;
-  --ifm-color-primary-dark: rgb(255, 132, 90); /* Darker shade */
-  --ifm-color-primary-darker: rgb(255, 112, 62); /* Even darker */
-  --ifm-color-primary-darkest: rgb(255, 92, 34); /* Darkest shade */
-  --ifm-color-primary-light: rgb(255, 162, 126); /* Lighter shade */
-  --ifm-color-primary-lighter: rgb(255, 182, 154); /* Even lighter */
-  --ifm-color-primary-lightest: rgb(255, 202, 182); /* Lightest shade */
-  --ifm-code-font-size: 95%;
+  --df-ink: #141414;
+  --df-background: #F0F0EF;
+  --df-card: #FAFAFA;
+  --df-line: #D4D4D0;
+  --df-line-strong: #BDBDB8;
+  --df-muted: #5C5C59;
+  --df-docs: #3D5A7A;
+  --df-docs-tint: #DDE5EE;
+  --df-docs-mid: #B4C3D4;
+
+  --ifm-color-primary: #3D5A7A;
+  --ifm-color-primary-dark: #37516E;
+  --ifm-color-primary-darker: #344C68;
+  --ifm-color-primary-darkest: #2B3F55;
+  --ifm-color-primary-light: #436386;
+  --ifm-color-primary-lighter: #46678C;
+  --ifm-color-primary-lightest: #4F759F;
+
+  --ifm-background-color: var(--df-background);
+  --ifm-background-surface-color: var(--df-card);
+  --ifm-font-color-base: var(--df-ink);
+  --ifm-heading-color: var(--df-ink);
+  --ifm-color-content-secondary: var(--df-muted);
+  --ifm-toc-border-color: var(--df-line);
+  --ifm-hr-border-color: var(--df-line);
+  --ifm-table-border-color: var(--df-line);
+  --ifm-code-background: var(--df-card);
+  --ifm-color-emphasis-300: var(--df-line);
+
+  --ifm-font-family-base: "Figtree", system-ui, sans-serif;
+  --ifm-font-family-monospace: "JetBrains Mono", ui-monospace, monospace;
+  --ifm-heading-font-weight: 400;
+  --ifm-line-height-base: 1.65;
+  --ifm-code-font-size: 90%;
+
+  --ifm-global-radius: 4px;
+  --ifm-button-border-radius: 2px;
+  --ifm-global-shadow-lw: none;
+  --ifm-global-shadow-md: none;
+  --ifm-navbar-height: 54px;
+  --ifm-navbar-shadow: none;
+  --ifm-navbar-background-color: rgba(240, 240, 239, 0.85);
+  --ifm-footer-background-color: var(--df-ink);
+}
+
+html[data-theme="dark"] {
+  --ifm-color-primary: #B4C3D4;
+  --ifm-color-primary-dark: #9BAFC6;
+  --ifm-color-primary-darker: #8FA5BF;
+  --ifm-color-primary-darkest: #6987A9;
+  --ifm-color-primary-light: #CDD7E2;
+  --ifm-color-primary-lighter: #D9E1E9;
+  --ifm-color-primary-lightest: #EEF2F6;
+
+  --ifm-background-color: var(--df-ink);
+  --ifm-background-surface-color: #1C1C1C;
+  --ifm-font-color-base: #FFFFFF;
+  --ifm-heading-color: #FFFFFF;
+  --ifm-color-content-secondary: #A9A9A4;
+  --ifm-toc-border-color: #2E2E2C;
+  --ifm-hr-border-color: #2E2E2C;
+  --ifm-table-border-color: #2E2E2C;
+  --ifm-code-background: #1C1C1C;
+  --ifm-color-emphasis-300: #2E2E2C;
+  --ifm-navbar-background-color: rgba(20, 20, 20, 0.85);
+  --ifm-footer-background-color: #0B0B0B;
+}
+
+/* Header: 54 px sticky bar with a light blur and a hairline. */
+.navbar {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--ifm-toc-border-color);
+}
+
+.navbar__logo {
+  height: 1.4rem;
+}
+
+/* Headings: regular weight, contrast from size, tight tracking. */
+h1, h2, h3, h4, h5, h6 {
+  letter-spacing: -0.02em;
+}
+
+.markdown h1:first-child {
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+/* Flat surfaces: hairlines, no shadows. */
+.card,
+.alert,
+.menu,
+.table-of-contents,
+.theme-code-block {
+  box-shadow: none !important;
+}
+
+.card {
+  border: 1px solid var(--ifm-color-emphasis-300);
+}
+
+/* Buttons: mono, capitals, tracked. */
+.button {
+  font-family: var(--ifm-font-family-monospace);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 13px;
 }
 
 .docusaurus-highlight-code-line {
