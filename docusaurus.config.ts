@@ -35,7 +35,7 @@ const structuredData = {
     "@type": "Organization",
     name: "DreamFactory Software, Inc.",
     url: "https://www.dreamfactory.com",
-    logo: "https://www.dreamfactory.com/hs-fs/hubfs/DreamFactory_Horizontal_Color.png",
+    logo: "https://docs.dreamfactory.com/img/logo.png",
     sameAs: [
       "https://github.com/dreamfactorysoftware",
       "https://twitter.com/dreamfactory",
@@ -83,7 +83,23 @@ const config: Config = {
   onBrokenLinks: "warn",
   onBrokenMarkdownLinks: "warn",
 
+  stylesheets: [
+    "https://fonts.googleapis.com/css2?family=Figtree:wght@300..700&family=JetBrains+Mono:wght@400;500&display=swap",
+  ],
+
   headTags: [
+    {
+      tagName: "link",
+      attributes: { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "anonymous" },
+    },
+    {
+      tagName: "link",
+      attributes: { rel: "icon", type: "image/svg+xml", href: "/img/favicon.svg" },
+    },
+    {
+      tagName: "link",
+      attributes: { rel: "apple-touch-icon", href: "/img/apple-touch-icon.png" },
+    },
     {
       tagName: "script",
       attributes: { type: "application/ld+json" },
@@ -144,10 +160,10 @@ const config: Config = {
       { name: "keywords", content: "DreamFactory, API platform, governed API access, self-hosted, enterprise data access, RBAC, database API, LLM" },
     ],
     navbar: {
-      title: "DreamFactory",
       logo: {
-        alt: "DreamFactory Logo",
-        src: "img/logo.png",
+        alt: "DreamFactory",
+        src: "img/logo.svg",
+        srcDark: "img/logo-white.svg",
       },
       items: [
         {
