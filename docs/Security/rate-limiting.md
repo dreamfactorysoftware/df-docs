@@ -132,8 +132,13 @@ When a caller exceeds an active limit, DreamFactory returns HTTP `429` with a `T
 
 System administrators and script-initiated calls skip limit checks.
 
+## Sign-in limits {#sign-in-limits}
+
+Separate from the limits above, which you create, DreamFactory 8.0 and later limit failed sign-ins on every instance (`DF_LOGIN_MAX_ATTEMPTS`, `DF_LOGIN_MAX_ATTEMPTS_PER_IP`, `DF_LOGIN_DECAY_SECONDS`), and the shipped nginx configurations limit sign-in and password requests per client address (`DF_NGINX_LOGIN_*` in the Docker image). Both answer `429` with `Retry-After`. Behind a load balancer, reverse proxy or CDN, set `DF_LOGIN_TRUSTED_PROXIES`. See [Sign-in Limits](/Security/sign-in-limits).
+
 ## Related
 
+- [Sign-in Limits](/Security/sign-in-limits) — failed sign-in limits and web server request limits
 - [Role-Based Access Control](/Security/role-based-access) — who can call which endpoint
 - [API Keys](/api-generation-and-connections/api-keys) — keys are bound to roles, which you can limit with `instance.role`
 - [AI Usage Monitoring & Cost Allocation](/AI/ai-usage-monitoring-and-cost-allocation) — AI Connection RPM is a separate per-user cap on AI calls

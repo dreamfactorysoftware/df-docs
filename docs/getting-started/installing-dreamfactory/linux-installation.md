@@ -61,6 +61,10 @@ You can now access the DreamFactory UI from a web browser by pointing to the ser
 
 ![DreamFactory login page](/img/common/df-login-page.png)
 
+### The web server configuration the installer writes
+
+From DreamFactory 8.0, the nginx site (`/etc/nginx/sites-available/default` on Ubuntu and Debian, `/etc/nginx/conf.d/dreamfactory.conf` on RHEL-family systems and Fedora) and the Apache site run `public/index.php` as the only PHP script, and PHP-FPM reads settings from `php.ini` and `conf.d` only (no `.user.ini` files). The nginx site also limits sign-in and password requests per client address (10 per second, bursts of 20 more, 10 at the same time); behind a reverse proxy or load balancer, uncomment its `real_ip_*` lines and set `DF_LOGIN_TRUSTED_PROXIES` in `.env`. The installer writes the site during installation only; to bring an existing server up to date, see [Web Server](/getting-started/optimizing-dreamfactory/web-server#the-shipped-virtual-host) and [Upgrading to DreamFactory 8.0](/upgrades-and-migrations/upgrading-to-dreamfactory-8.0).
+
 ## Installing DreamFactory on Ubuntu 22.04/24.04
 
 Ubuntu is the most commonly used Linux distribution for DreamFactory deployments. The automated installer handles all dependency installation (PHP 8.3+, NGINX, MariaDB) automatically on Ubuntu 22.04 LTS and Ubuntu 24.04 LTS.

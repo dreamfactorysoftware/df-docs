@@ -258,14 +258,25 @@ Roles control what services and operations a user or app can access (RBAC).
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `fields` | string | Comma-separated fields to return, `*` for all |
-| `related` | string | Related resources to include |
-| `ids` | string | Comma-separated IDs to retrieve |
-| `filter` | string | SQL-like filter, e.g. `is_active=1` |
+| `fields` | string | Comma-separated column names, optionally with the resource's table name (`user.email`), or `*` for all |
+| `related` | string | Comma-separated relation names or dot paths of relation names, e.g. `role_by_role_id.lookup_by_role_id` |
+| `ids` | string | Comma-separated IDs to retrieve; whole numbers for integer keys |
+| `filter` | string | SQL-like filter, e.g. `is_active=1`; values are bound as parameters |
 | `limit` | integer | Max records to return |
 | `offset` | integer | Skip N records |
 | `order` | string | Sort, e.g. `name ASC` |
 | `include_count` | boolean | Include total count in meta |
+
+From DreamFactory 8.0, these options are checked on every system resource, and other values answer `400` with a message that names the option:
+
+- `fields` with aliases or expressions (`email AS mail`, `COUNT(*)`): `Invalid or unparsable field in fields request: '<field>'`.
+- `related` with a name that is not a relation, or a column list: `Unknown relationship: <name>`.
+- `filter`, `order` or `group` on a field the resource leaves out of its records (for users and admins: the password, remember token, password reset answer, confirmation code and admin flag; for global lookups: `app_id`, `role_id`, `user_id`). Such fields are also skipped in `fields` and in related records. The primary key can always be used.
+- A filter with unbalanced parentheses, a filter sent as a list or an object, the `NOR` operator, a named filter param whose value is a list or an object, or an invalid date.
+- An integer id that is not a whole number: `Record identifier '<id>' is not a valid integer.`
+- `PATCH` or `DELETE` by filter with an empty filter and no records: `No filter or records given for the request.`
+
+In filters, the no-argument functions `NOW()`, `CURDATE()`, `CURTIME()`, `UUID()`, `CURRENT_TIMESTAMP()`, `CURRENT_DATE()`, `CURRENT_TIME()`, `GETDATE()`, `GETUTCDATE()`, `NEWID()`, `SYSDATE()` and `SYSDATETIME()` work as written; other values are compared as literals. On `POST` and `PATCH`, `fields` and `related` are checked after the records are saved. See [Upgrading to DreamFactory 8.0](/upgrades-and-migrations/upgrading-to-dreamfactory-8.0#system-list-options).
 
 ---
 

@@ -34,6 +34,8 @@ These are the values DreamFactory ships. They are chosen for a platform that pro
 | `upload_max_filesize` | `100M` | File service uploads |
 | `post_max_size` | `100M` | Must be at least as large as `upload_max_filesize` |
 
+Set these in `php.ini` or a file in PHP's `conf.d` folder (for PHP-FPM, for example `/etc/php/8.5/fpm/conf.d/99-dreamfactory.ini`), then restart PHP-FPM. From DreamFactory 8.0, PHP set up by the installers and the Docker image reads settings from `php.ini` and `conf.d` only: `user_ini.filename` is empty, so per-directory `.user.ini` files, including one in `public`, are not read. Move settings kept in a `.user.ini` file into `conf.d`.
+
 If you raise the upload limits, raise them in **three** places or the change does nothing: `upload_max_filesize`, `post_max_size`, and NGINX's `client_max_body_size`. See [Web Server](webserver.md).
 
 ### Leave `display_errors` off

@@ -30,6 +30,24 @@ To get a list of the currently supported and configured scripts on a particular 
 http://example.com/api/v2/system/script_type
 ```
 
+## Turning Script Engines Off {#turning-script-engines-off}
+
+Scripting is on by default. The `DF_SCRIPTING_DISABLE` setting in `.env` turns script engines off for scripted services and event scripts, and can be changed at any time:
+
+| Value | Engines turned off |
+|---|---|
+| empty, not set, `false`, `0`, `no` or `off` | none |
+| `all`, or `true`, `1`, `yes`, `on` | every engine |
+| `php`, `nodejs` | that engine |
+| `python` or `python3` | both Python engines |
+| `python2` | the legacy `python` engine only |
+
+Names can be combined with commas or spaces (`DF_SCRIPTING_DISABLE="php, nodejs"`). Only `all` turns scripting off entirely. With `all`, service settings that start programs, load native code or read files at configured paths are refused as well.
+
+While an engine is off, calls to its scripted services answer `503`, its services cannot be created or have their script saved, and `system/script_type` and the admin UI list only the engines that are on. Existing services can still be listed, switched off (`PATCH /api/v2/system/service/{id}` with `{"is_active": false}`) or deleted; the admin UI shows their script read only.
+
+After changing the value, run `php artisan config:clear`, reload PHP-FPM and run `php artisan queue:restart`. For Docker, Helm and Windows, and for the full list of what `all` covers, see [The scripting switch](/upgrades-and-migrations/upgrading-to-dreamfactory-8.0#scripting-switch).
+
 ## Creating a Scripted Service
 
 To create a scripted service in DreamFactory, follow these steps:

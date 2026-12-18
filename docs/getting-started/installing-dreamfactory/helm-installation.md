@@ -349,6 +349,19 @@ app-key: {{ randAlphaNum 32 | b64enc | quote }} -- replace the braces and all wi
 
 By default it will create a random number, after initial install we only want to use the key that was generated at the very start.
 
+## DreamFactory settings in Helm
+
+The chart runs the DreamFactory Docker image, whose entrypoint writes DreamFactory settings from the container environment to `.env` on every start. The chart sets a fixed list of environment variables; to set others, such as the DreamFactory 8.0 settings `DF_LOGIN_TRUSTED_PROXIES`, `DF_SCRIPTING_DISABLE`, `DF_APP_ROLE_FALLBACK` or `DF_NGINX_LOGIN_RATE`, add them to the `env` list in `templates/dreamfactory-deployment.yaml` and run `helm upgrade`:
+
+```yaml
+            - name: DF_LOGIN_TRUSTED_PROXIES
+              value: "10.244.0.0/16"
+            - name: DF_SCRIPTING_DISABLE
+              value: "all"
+```
+
+Behind an ingress controller, list the addresses the ingress connects from (often the pod network range) in `DF_LOGIN_TRUSTED_PROXIES`, so that sign-in limits count each client separately. The chart's shared Redis cache keeps the failed login counters shared across pods. See [Docker settings](/getting-started/installing-dreamfactory/docker-installation#dreamfactory-80-settings) and [Upgrading to DreamFactory 8.0](/upgrades-and-migrations/upgrading-to-dreamfactory-8.0).
+
 ## Uninstalling DreamFactory
 
 To remove DreamFactory and all associated resources:

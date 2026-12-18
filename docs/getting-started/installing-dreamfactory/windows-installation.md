@@ -509,6 +509,14 @@ On the left side of the IIS management window, open the DreamFactory site, and s
 4. If any of the imported rules have red **X**s on them, select them and remove that specific rule until everything shows a green checkmark. 
 5. Click **Apply** to complete the process. 
 
+From DreamFactory 8.0, `public\web.config` also sends every PHP file name other than `index.php`, and dotfiles other than `/.well-known/`, to the front controller (rules `Front controller only`, `Dotfiles to front controller` and `Folder index to front controller`), so `index.php` is the only script IIS runs. If you replaced `web.config`, merge these rules from the DreamFactory repository. PHP reads its settings from `php.ini` only: the installer sets `user_ini.filename =`, so `.user.ini` files are not read.
+
+### Sign-in limits and scripting on IIS
+
+DreamFactory limits failed sign-ins itself (`DF_LOGIN_MAX_ATTEMPTS`, `DF_LOGIN_MAX_ATTEMPTS_PER_IP`, `DF_LOGIN_DECAY_SECONDS` in `.env`; behind a proxy or load balancer, `DF_LOGIN_TRUSTED_PROXIES`). To limit sign-in requests per client address in IIS as well, install the **IP and Domain Restrictions** role service and use Dynamic IP Restrictions (`denyByConcurrentRequests`, `denyByRequestRate`).
+
+To turn script engines off, set `DF_SCRIPTING_DISABLE=all` (or engine names such as `nodejs`) in `.env`, run `php artisan config:clear`, then `iisreset`. Set it to `false` and repeat to turn them back on. See [The scripting switch](/upgrades-and-migrations/upgrading-to-dreamfactory-8.0#scripting-switch).
+
 ### Directory permissions
 
 IIS needs control over certian folders within the DreamFactory installation directory in order to function properly. Right click and select **Properties** on the following folders and give IIS_IUSRS full control over them. Additionally, be sure to unckeck the **read only** option, and apply all changes recursively if asked:

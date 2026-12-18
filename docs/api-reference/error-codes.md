@@ -140,11 +140,23 @@ Authenticated but not authorized for this action.
 - Role lacks permission for this table/endpoint
 - Role lacks permission for this HTTP method
 - Trying to access admin endpoints as non-admin
+- The signed-in user has no role for the app whose API key the request sends, and the app has no default role
 
 **How to Fix:**
 - Check role permissions in admin panel
 - Verify service access is granted to role
 - Confirm HTTP method is allowed
+- Assign the user a role for the app (Users > Roles, or the sign-in service's Role per App list). See [Roles for each app](/Security/role-based-access#roles-for-each-app)
+
+**Example (no role for the app):**
+```json
+{
+  "error": {
+    "code": 403,
+    "message": "No role is assigned to user 'analyst@example.com' for app 'api_docs', and the app has no default role. A role assigned to a user for another app applies only to that app. An administrator can assign the user a role for this app under Users (the user's Roles list), or, for users who sign in through a sign-in service, in that service's Role per App list."
+  }
+}
+```
 
 ---
 
@@ -206,12 +218,15 @@ Rate limit exceeded.
 - Too many API calls in time window
 - Service-level rate limit reached
 - User-level rate limit reached
+- Failed sign-in limit reached (`Too many failed attempts. Please try again in N seconds.`)
+- Sign-in request limit of the web server reached (`Too many sign-in or password requests from this address. Please wait a moment and try again.`)
 
 **How to Fix:**
 - Implement exponential backoff
 - Check `Retry-After` header for wait time
 - Batch operations where possible
 - Request rate limit increase if needed
+- For sign-in limits, wait for `Retry-After`; behind a proxy, set `DF_LOGIN_TRUSTED_PROXIES` (see [Sign-in limits](/Security/sign-in-limits))
 
 **Response Headers:**
 ```
@@ -273,11 +288,14 @@ Service temporarily unavailable.
 - External service unreachable
 - Maintenance mode enabled
 - Resource exhaustion (connections, memory)
+- The script engine of a scripted service or of an active event script is turned off (`DF_SCRIPTING_DISABLE`)
+- A service setting that is not available while all scripting is turned off (`... is not available while all scripting is disabled for this instance.`)
 
 **How to Fix:**
 - Retry with exponential backoff
 - Check service health status
 - Verify external service availability
+- For a turned-off script engine, switch the event script or service off, or turn the engine back on (see [Turning Script Engines Off](/api-generation-and-connections/api-types/scripting/scripted-services-and-endpoints#turning-script-engines-off))
 
 ---
 
