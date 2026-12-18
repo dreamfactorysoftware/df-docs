@@ -14,6 +14,10 @@ Filter records using SQL-like expressions.
 
 **Syntax:** `filter={field}{operator}{value}`
 
+The filter is one string. An array or object returns a 400 error.
+
+Updates and deletes by filter (`PATCH`, `PUT` and `DELETE` with `filter`) need a filter with a condition. A filter that has none once its placeholders are resolved, such as a blank one, returns a 400 error, `The filter must contain a condition, e.g. name = 'x'.`
+
 ### Operators
 
 | Operator | Description | Example |
@@ -111,6 +115,8 @@ Sort results by one or more fields.
 
 **Syntax:** `order={field} {direction}` or `order={field1} {dir},{field2} {dir}`
 
+The order is one string. An array or object returns a 400 error.
+
 **Directions:** `ASC` (ascending), `DESC` (descending)
 
 **Examples:**
@@ -133,6 +139,8 @@ curl "https://example.com/api/v2/db/_table/products?order=category%20ASC,price%2
 Select specific fields to return (reduces payload size).
 
 **Syntax:** `fields={field1},{field2},{field3}`
+
+In a JSON body, `fields` can also be an array of field names, such as `["id", "name"]`. Other values return a 400 error.
 
 **Examples:**
 
@@ -241,7 +249,9 @@ curl -X DELETE "https://example.com/api/v2/db/_table/temp_data?ids=100,101,102"
 
 Specify which field to use as the identifier (when not using default primary key).
 
-**Syntax:** `id_field={field_name}`
+**Syntax:** `id_field={field_name}` or `id_field={field1},{field2}` for a compound key
+
+Use the field names that records are returned with: the alias, where a field has one. A name that is not a field of the table returns a 400 error, `Invalid id field '<name>'.` An `id_field` with only empty entries (for example `id_field=,`) uses the primary key.
 
 **Example:**
 
@@ -256,6 +266,8 @@ curl "https://example.com/api/v2/db/_table/products?ids=SKU001,SKU002&id_field=s
 Group results by field values (for aggregate queries).
 
 **Syntax:** `group={field}` or `group={field1},{field2}`
+
+The group is one string. An array or object returns a 400 error.
 
 **Example:**
 

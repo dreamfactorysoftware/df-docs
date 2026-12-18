@@ -26,7 +26,7 @@ DreamFactory does not forward the identity provider's token (SAML, OAuth, OIDC) 
 
 1. The user signs in through any DreamFactory auth service (OAuth/OIDC, SAML, Azure AD, LDAP/AD, or a DreamFactory account). See [Authentication APIs](./authentication-apis.md).
 2. The agent or app calls DreamFactory with that user's session token, over REST or MCP.
-3. DreamFactory validates the token and applies the user's role: which services, tables and verbs are allowed, plus any role filters (for example `owner = {user.email}`). See [Role Based Access Control](./role-based-access.md).
+3. DreamFactory validates the token and applies the user's role: which services, tables and verbs are allowed, plus any role filters (for example `owner_id = {user.id}`). See [Role Based Access Control](./role-based-access.md).
 4. DreamFactory connects to the database with the username and password saved on the service.
 
 This is the right choice when DreamFactory roles are your access model and the DreamFactory log is an acceptable audit trail. It needs no database accounts per user.

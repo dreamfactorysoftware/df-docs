@@ -174,6 +174,8 @@ GET /api/v2/db/_table/users?filter=status=:status_param
 }
 ```
 
+The `params` of a request fill in that request's own `filter`.
+
 :::tip Security Best Practice
 Always use parameter replacement to prevent SQL injection attacks. This ensures that user input is safely handled.
 :::
@@ -197,6 +199,8 @@ GET /api/v2/db/_table/users?ids=1,2,3
 GET /api/v2/db/_table/users?id_field=email&ids=user@example.com
 ```
 
+`id_field` takes field names of the table: the alias, where a field has one. For a compound key, separate the fields with commas. A name that is not a field of the table returns a 400 error, `Invalid id field '<name>'.`
+
 ## Using URL Filter Parameters and Placeholders
 
 DreamFactory supports dynamic placeholder tokens in filter strings that are resolved server-side at query time. This is the foundation of DreamFactory's row-level security model — you can restrict which rows a user sees without writing any custom code.
@@ -215,6 +219,8 @@ GET /api/v2/mydb/_table/orders?filter=status%3D%27active%27
 
 The `=` operator encodes to `%3D`; single quotes encode to `%27`. Most REST clients (Postman, Insomnia, curl with `--data-urlencode`) handle this automatically.
 
+`filter`, `order` and `group` each take one string. Sent as an array or object (for example `filter[]=...` or `"filter": {...}`), they return a 400 error such as `The filter must be a string, e.g. name = 'x'.`
+
 ### Built-In User Placeholder Tokens
 
 DreamFactory automatically resolves the following placeholder tokens to the currently authenticated user's attributes **before executing the SQL query**. The replacement happens in DreamFactory's request pipeline — the database never sees the placeholder string.
@@ -222,9 +228,13 @@ DreamFactory automatically resolves the following placeholder tokens to the curr
 | Token | Resolves to | Type |
 |---|---|---|
 | `{user.id}` | The authenticated user's integer ID | Integer |
-| `{user.email}` | The authenticated user's email address | String |
-| `{user.name}` | The user's display name (`first_name last_name`) | String |
-| `{user.is_admin}` | `1` if the user is a DreamFactory admin, `0` otherwise | Integer |
+| `{user.email}` | The user's email address | String |
+| `{user.username}` | The user's username | String |
+| `{user.name}`, `{user.display_name}` | The user's display name (the `name` field of the user) | String |
+| `{user.first_name}`, `{user.last_name}` | The user's first and last name | String |
+| `{user.is_sys_admin}` | Whether the user is a DreamFactory administrator | Boolean |
+
+Users can change their own name, username and email address in their profile. To match the records a user owns, use `{user.id}`, or a lookup key that an administrator sets for the user.
 
 ### Row-Level Security with `{user.id}`
 
@@ -259,6 +269,10 @@ To configure a mandatory filter in a Role:
 6. Save the role.
 
 With this configuration, every API request made by a user assigned to this role automatically has `user_id = {user.id}` appended to any filter — the client cannot override or omit it.
+
+In a role filter, the value of a user, role or app placeholder (such as `{user.id}` or `{user.email}`) is compared as one value; for `IN` and `NOT IN`, each item of the list is one value. With `CONTAINS`, `STARTS WITH`, `ENDS WITH` and `LIKE`, the placeholder's text is matched as written: `%` and `_` in it (and `[` on SQL Server and SQL Anywhere) match only themselves, while wildcards written in the filter value keep their meaning. Lookup keys that an administrator defines are written into the filter text, so a key can hold a list: the key `allowed_regions` with the value `'east','west'` works in the filter `region IN ({allowed_regions})`.
+
+For filters that match the records a user owns, use `{user.id}` with `=`.
 
 This pattern — combining RBAC with `{user.id}` placeholder filters — is DreamFactory's recommended approach to multi-tenant row-level security. See [Role-Based Access Control](/Security/role-based-access) for a full explanation of the Role Service Access configuration.
 
