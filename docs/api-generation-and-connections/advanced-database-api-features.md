@@ -2,8 +2,8 @@
 title: "Advanced Database API Features"
 linkTitle: "Advanced Database API Features"
 weight: 5
-description: "Use database transactions, functions, virtual fields, and virtual relationships (including cross-service joins) to extend DreamFactory API capabilities"
-keywords: [database transactions, SQL functions, virtual fields, virtual relationships, cross-service joins, virtual foreign keys, rollback, nested inserts, data transformation]
+description: "Use database transactions, functions, virtual fields, binary fields, and virtual relationships (including cross-service joins) to extend DreamFactory API capabilities"
+keywords: [database transactions, SQL functions, virtual fields, binary fields, BLOB, virtual relationships, cross-service joins, virtual foreign keys, rollback, nested inserts, data transformation]
 difficulty: "advanced"
 ---
 
@@ -252,6 +252,59 @@ Once in place, subsequent calls to the `employees` table endpoint will produce J
   ]
 }
 ```
+
+## Binary Fields
+
+Binary columns, such as `BLOB`, `BYTEA` or `VARBINARY`, are returned as base64-encoded text. When you create or update a record, a binary field takes either of these values:
+
+- **base64-encoded content**, which DreamFactory decodes and stores, or
+- **an `http` or `https` URL**. DreamFactory reads the content at the URL and stores that content.
+
+```json
+{
+  "resource": [
+    { "name": "readme", "data": "SGVsbG8sIHdvcmxkLg==" },
+    { "name": "logo", "data": "https://cdn.example.com/images/logo.png" }
+  ]
+}
+```
+
+A record that leaves out a binary field keeps the stored value on update. On create, the column gets its default value, and a column that needs a value returns `Required field 'data' can not be NULL.` A `null` value stores NULL; for a column that does not allow NULL it returns `Field 'data' can not be NULL.` Send an empty string to store empty content.
+
+### Reading binary content from a URL
+
+- The URL host must resolve to public internet addresses. To read from a host on your internal network, list the host name, its IP address or a CIDR range in `DF_OUTBOUND_ALLOWED_HOSTS`, the same setting DreamFactory uses for other remote URLs (see [Upgrading to 7.8.0](/upgrades-and-migrations/upgrading-and-migrating-dreamfactory#upgrading-to-780)). Link-local and instance metadata addresses are never read.
+- Redirects are followed up to 5 times, and each new location is checked the same way.
+- The content can be up to `DF_DB_BINARY_URL_MAX_SIZE` bytes, and each request can take up to `DF_DB_BINARY_URL_TIMEOUT` seconds.
+- Set `DF_DB_BINARY_URL_FETCH=false` to turn URL reading off. Binary fields then take base64-encoded content only.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `DF_DB_BINARY_URL_FETCH` | `true` | Read `http` and `https` URL values for binary fields. `false` takes base64-encoded content only. |
+| `DF_DB_BINARY_URL_MAX_SIZE` | `16777216` (16 MB) | Largest content read from a URL, in bytes. |
+| `DF_DB_BINARY_URL_TIMEOUT` | `30` | Seconds allowed for each request to a URL. |
+| `DF_OUTBOUND_ALLOWED_HOSTS` | empty | Comma-separated host names, IP addresses and CIDR ranges on your internal network that DreamFactory may connect to, for example `files.corp.local,10.20.0.0/16`. |
+
+Add the settings to `.env` and run `php artisan config:clear`. With the DreamFactory Docker image, set them as container environment variables; the entrypoint writes them to `.env`.
+
+A URL value that cannot be read returns 400 with one of these messages:
+
+| Message | What to do |
+|---|---|
+| `Field 'data' takes base64-encoded content. Reading binary field content from a URL is turned off on this instance (DF_DB_BINARY_URL_FETCH).` | Send base64-encoded content, or set `DF_DB_BINARY_URL_FETCH=true`. |
+| `Field 'data' takes base64-encoded content or an http or https URL.` | Use an `http` or `https` URL, or base64-encoded content. |
+| `The URL for field 'data' must be on a public host. Hosts on private networks can be listed in DF_OUTBOUND_ALLOWED_HOSTS.` | List the host in `DF_OUTBOUND_ALLOWED_HOSTS` if DreamFactory should read from it. |
+| `The host of the URL for field 'data' could not be resolved.` | The host is listed in `DF_OUTBOUND_ALLOWED_HOSTS` but has no address. Check the host name and DNS. |
+| `The URL for field 'data' redirects more than 5 times.` | Use the final URL. |
+| `The URL for field 'data' returned HTTP status 404.` | Check the URL. Any status outside 2xx is reported this way. |
+| `The content at the URL for field 'data' is larger than 16777216 bytes (DF_DB_BINARY_URL_MAX_SIZE).` | Raise `DF_DB_BINARY_URL_MAX_SIZE`. |
+| `The URL for field 'data' could not be read: ...` | The connection failed or took longer than `DF_DB_BINARY_URL_TIMEOUT` seconds. The text after the colon gives the reason. |
+
+:::note[Upgrading to 8.0]
+- Binary field URLs that point at a host on your internal network return 400 until the host is listed in `DF_OUTBOUND_ALLOWED_HOSTS`.
+- Content read from a URL is limited to 16 MB and 30 seconds per request. Raise `DF_DB_BINARY_URL_MAX_SIZE` or `DF_DB_BINARY_URL_TIMEOUT` if you need more.
+- `null` for a binary column that does not allow NULL returns 400. Send an empty string for empty content.
+:::
 
 ## Virtual Relationships and Cross-Service Joins
 
