@@ -342,6 +342,12 @@ The platform resource provides access to the instance's REST API, configuration 
 
 Also confirm the script's **Active** checkbox is enabled — inactive scripts are saved but never executed.
 
+### API calls answer 503 for a script's event
+
+When the script's engine is turned off with `DF_SCRIPTING_DISABLE`, every API call that triggers an **active** script of that engine answers `503`, and the editor shows the engine as "turned off". Save the script with **Active** switched off, move it to an available script type, or delete it; an active script of a turned-off engine cannot be saved. See [Turning Script Engines Off](/api-generation-and-connections/api-types/scripting/scripted-services-and-endpoints#turning-script-engines-off).
+
+Before turning an engine off, switch off its event scripts (`GET /api/v2/system/event_script?filter=type="php"` lists them). If a script on a sign-in event such as `system.admin.session.post.pre_process` keeps administrators from signing in, either remove the setting for a moment and switch the script off, or set `is_active` to `0` for the script in the `event_script` table and run `php artisan cache:clear`.
+
 ### Syntax errors causing the script to silently fail
 
 **Symptom**: No changes to request/response behavior, and no obvious error returned.

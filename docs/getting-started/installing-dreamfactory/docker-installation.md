@@ -178,6 +178,28 @@ As new features and enhancements are added to DreamFactory, you may want to upgr
 
     After clearing the cache, open DreamFactory and verify the environment is operational.
 
+## DreamFactory 8.0 settings {#dreamfactory-80-settings}
+
+PHP-FPM does not see the container environment, so the entrypoint writes these settings to `/opt/dreamfactory/.env` on every start when they are set in the `web` service's `environment`. Change them in `docker-compose.yml` and run `docker compose up -d`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DF_LOGIN_MAX_ATTEMPTS` | `5` | Failed logins per account and client address within the window; `0` turns this limit off |
+| `DF_LOGIN_MAX_ATTEMPTS_PER_IP` | `100` | Failed logins per client address across all accounts within the window; `0` turns this limit off |
+| `DF_LOGIN_DECAY_SECONDS` | `60` | Length of the failed login window in seconds |
+| `DF_LOGIN_TRUSTED_PROXIES` | empty | Addresses or CIDR ranges of the proxies or load balancers in front of the container. Both DreamFactory's failed login limits and nginx count clients behind them by `X-Forwarded-For` |
+| `DF_NGINX_LOGIN_RATE` | `10r/s` | Sign-in and password requests per client address that nginx accepts, per second (`10r/s`) or per minute (`600r/m`); `0` or `off` turns it off |
+| `DF_NGINX_LOGIN_BURST` | `20` | Requests above the rate accepted at once from one address; `0` or `off` accepts none |
+| `DF_NGINX_LOGIN_CONN` | `10` | Sign-in and password requests, and requests with HTTP Basic credentials, in progress at the same time from one address; `0` or `off` turns it off |
+| `DF_APP_ROLE_FALLBACK` | `false` | `true` gives a user with no role for the app in use the role of their earliest role assignment for another app, during a move to roles per app |
+| `DF_FILE_ALLOW_APPLICATION_DIRECTORIES` | `false` | `true` allows local file services rooted inside `/opt/dreamfactory` outside `storage/` and `public/` |
+| `DF_SCRIPTING_DISABLE` | empty | Script engines to turn off: `all`, or names such as `php`, `nodejs`, `python`. Set `false` to turn them back on |
+| `DF_JWT_REFRESH_TTL` | `20160` | Minutes a session can be refreshed; also how long its session record is kept |
+
+The container's nginx passes only `/index.php` to PHP-FPM, and PHP reads its settings from `php.ini` and `conf.d` only (no `.user.ini`). If you mount your own site configuration over `/etc/nginx/sites-available/dreamfactory.conf`, start from the one in the df-docker repository so that it keeps these rules and the sign-in request limits. The load-balance compose file (`docker-compose.yml-load-balance`) sets `DF_LOGIN_TRUSTED_PROXIES` to its load balancer's address. With several DreamFactory containers, keep the shared Redis cache so the failed login counters are shared.
+
+Upgrading from 7.x, read [Upgrading to DreamFactory 8.0](/upgrades-and-migrations/upgrading-to-dreamfactory-8.0).
+
 ## Platform-specific instructions
 
 The containerized application should be compatible with any platform that supports docker and docker-compose, but depending on your system configuration, you may need to edit the `docker-compose.yml` to meet your needs.

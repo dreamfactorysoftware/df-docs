@@ -144,17 +144,23 @@ Logs are then written to `storage/logs/dreamfactory-YYYY-MM-DD.log`. Files older
 - `DF_CONFIRM_CODE_LENGTH`: Length of user confirmation code.
 - `DF_CONFIRM_CODE_TTL`: TTL for confirmation code.
 - `JWT_SECRET`: JWT encryption secret.
-- `DF_JWT_TTL`, `DF_JWT_REFRESH_TTL`, `DF_ALLOW_FOREVER_SESSIONS`: JWT session settings.
+- `DF_JWT_TTL`, `DF_JWT_REFRESH_TTL`, `DF_ALLOW_FOREVER_SESSIONS`: JWT session settings. `DF_JWT_REFRESH_TTL` also sets how long a session record is kept in the `token_record` table.
 - `DF_JWT_USER_CLAIM`: Custom JWT claim fields.
 - `DF_CONFIRM_RESET_URL`, `DF_CONFIRM_INVITE_URL`, `DF_CONFIRM_REGISTER_URL`: URLs for user actions.
+- `DF_LOGIN_MAX_ATTEMPTS`: Failed credential checks allowed per account and client address within the window (default `5`, `0` turns it off).
+- `DF_LOGIN_MAX_ATTEMPTS_PER_IP`: Failed credential checks allowed per client address across all accounts within the window (default `100`, `0` turns it off).
+- `DF_LOGIN_DECAY_SECONDS`: Length of the failed login window in seconds (default `60`).
+- `DF_LOGIN_TRUSTED_PROXIES`: Comma-separated addresses or CIDR ranges of reverse proxies, load balancers or CDNs. For requests from them, the failed login limits read the client address from `X-Forwarded-For` (default empty). See [Sign-in limits](/Security/sign-in-limits).
+- `DF_APP_ROLE_FALLBACK`: `true` gives a user with no role for the app in use, calling through an app without a default role, the role of their earliest role assignment for another app (default `false`; for a transition only). See [Roles for each app](/Security/role-based-access#roles-for-each-app).
 
 ### Storage settings
 
 - `DF_FILE_CHUNK_SIZE`: Chunk size for downloadable files.
+- `DF_FILE_ALLOW_APPLICATION_DIRECTORIES`: `true` allows local file services with a root folder inside the DreamFactory application folder other than `storage` and `public` (default `false`). See [Local File Storage](/api-generation-and-connections/api-types/file-services/local-file-storage#step-4-configure-storage-path).
 
 ### Scripting settings
 
-- `DF_SCRIPTING_DISABLE`: Disables specific scripting languages.
+- `DF_SCRIPTING_DISABLE`: Script engines to turn off, separated by commas or spaces: `all` (or `true`) for every engine, or names such as `php`, `nodejs`, `python` (both Python engines) and `python2`. Empty or `false` leaves every engine on. `all` also turns off service settings that start programs or read files at configured paths. After a change, run `php artisan config:clear` and `php artisan queue:restart`. See [The scripting switch](/upgrades-and-migrations/upgrading-to-dreamfactory-8.0#scripting-switch).
 - `DF_NODEJS_PATH`: Path to Node.js executable.
 - `DF_PYTHON_PATH`: Path to Python executable.
 - `DF_PYTHON3_PATH`: Path to Python3 executable.

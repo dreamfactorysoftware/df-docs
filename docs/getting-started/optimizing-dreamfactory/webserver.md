@@ -14,7 +14,7 @@ DreamFactory is usually served by NGINX in front of PHP-FPM, and that is the con
 
 ## The Shipped Virtual Host
 
-The essentials of the configuration DreamFactory installs:
+The essentials of the configuration DreamFactory installs (DreamFactory 8.0 and later):
 
 ```nginx
 upstream php_handler {
@@ -25,7 +25,7 @@ server {
     listen 80;
     server_name your.host.name;
     root "/opt/dreamfactory/public";
-    index index.html index.htm index.php;
+    index index.php index.html index.htm;
     charset utf-8;
     client_max_body_size 100m;
 
@@ -33,25 +33,50 @@ server {
         try_files $uri $uri/ /index.php?$query_string;
     }
 
-    location ~ \.php$ {
-        try_files $uri /index.php?$query_string;
-        fastcgi_split_path_info ^(.+\.php)(/.+)$;
+    # index.php is the front controller and the only script passed to PHP-FPM.
+    location ~ ^/index\.php(/|$) {
+        fastcgi_split_path_info ^(/index\.php)(/.*)$;
         fastcgi_pass php_handler;
         fastcgi_index index.php;
-        include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        include fastcgi_params;
+        # PHP settings come from php.ini and conf.d only (no per-directory .user.ini files).
+        fastcgi_param PHP_ADMIN_VALUE "user_ini.filename=";
         fastcgi_connect_timeout 60;
         fastcgi_send_timeout 180;
         fastcgi_read_timeout 180;
     }
 
+    # Other PHP file names are never run or sent as files; like any other
+    # route they go to the front controller (e.g. file service paths ending in .php).
+    location ~* \.(php\d*|phtml|phar|pht|phps)$ {
+        rewrite ^ /index.php last;
+    }
+
     location ~ /\.ht {
         deny all;
+    }
+
+    location ~ /web.config {
+        deny all;
+    }
+
+    # Dotfiles (except .well-known) are not served from disk either.
+    location ~ /\.(?!well-known/) {
+        rewrite ^ /index.php last;
     }
 }
 ```
 
-Two things are load-bearing. The document root is `public`, never the application directory itself, which keeps `.env` and the source tree outside the web root. And the `try_files` fallback routes every unmatched path into `index.php`, which is how Laravel's router sees the request at all.
+Three things are load-bearing. The document root is `public`, never the application directory itself, which keeps `.env` and the source tree outside the web root. The `try_files` fallback routes every unmatched path into `index.php`, which is how Laravel's router sees the request at all. And `index.php` is the only script PHP-FPM runs: any other file with a PHP name, and any dotfile other than `/.well-known/`, goes to the front controller, which answers `404` for paths it does not know.
+
+The installers write this site only during installation, and upgrading DreamFactory does not change files under `/etc/nginx`. On a server set up by an earlier installer or by hand, replace the `location ~ \.php$` block with the three blocks above, then run `sudo nginx -t && sudo systemctl reload nginx`. PHP settings kept in a `.user.ini` file belong in `php.ini` or a `conf.d` file (see [PHP and Laravel](php-laravel.md#php-settings-dreamfactory-sets)).
+
+Apache (`public/.htaccess`, or the installer's site with `AllowOverride None` and `mod_rewrite`) and IIS (`public/web.config`) follow the same rules.
+
+## Sign-in Request Limits {#sign-in-request-limits}
+
+The installer site and the Docker image also limit the sign-in and password requests each client address can send (10 per second, bursts of 20 more, 10 at the same time, with HTTP Basic requests counted toward the 10 at the same time). Requests over a limit get `429` with `Retry-After` from nginx. The lines to add to an existing site, how to change the values, and the `real_ip` lines for servers behind a proxy are on [Sign-in Limits](/Security/sign-in-limits#linux-servers-built-with-the-installer).
 
 ## Upload Limits
 
@@ -131,7 +156,7 @@ In your NGINX site:
 # in the http { } block
 map $http_x_forwarded_proto $fcgi_https { default off; https on; }
 
-# in server { } -> location ~ \.php$ { }
+# in server { } -> location ~ ^/index\.php(/|$) { }
 fastcgi_param HTTPS $fcgi_https;
 ```
 

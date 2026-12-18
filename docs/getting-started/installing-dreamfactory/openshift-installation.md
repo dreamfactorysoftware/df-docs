@@ -201,7 +201,7 @@ oc apply -f route.yaml
 oc get route dreamfactory -n dreamfactory
 ```
 
-Because TLS terminates at the router, set `HTTPS_HEADER=on` in the DreamFactory environment (the entrypoint reads it) so generated links and CORS use `https`. See [CORS and SSL](../../system-settings/config/cors-ssl).
+Because TLS terminates at the router, set `HTTPS_HEADER=on` in the DreamFactory environment (the entrypoint reads it) so generated links and CORS use `https`. See [CORS and SSL](/system-settings/config/cors-and-ssl).
 
 ## 4. First admin user and license check
 
@@ -278,4 +278,4 @@ oc get pod <pod> -n dreamfactory -o jsonpath='{.metadata.annotations.openshift\.
 - [Helm chart installation](./helm-installation) for the base chart and commercial image build
 - [Docker installation](./docker-installation)
 - [Activating your license](./activating-your-license)
-- [CORS and SSL](../../system-settings/config/cors-ssl)
+- [CORS and SSL](/system-settings/config/cors-and-ssl)

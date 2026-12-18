@@ -113,6 +113,13 @@ Both daemons execute tools by calling DreamFactory's REST API back, so each one 
 | Request log | — | Each MCP OAuth client is logged under its own registered name; callers without OAuth are labelled by app. A migration adds the client-name columns, so run `php artisan migrate --force` as part of the upgrade. |
 | Tool descriptions | — | Every tool parameter is documented and every system tool is annotated, so clients see a slightly larger `tools/list`. |
 
+## What changes in 8.0
+
+- **OAuth tokens.** Access tokens, refresh tokens and authorization codes are stored as SHA-256 digests, and the DreamFactory session behind each grant is encrypted with `APP_KEY`. `php artisan migrate` converts existing grants, so connected clients keep working. Keep `APP_KEY` unchanged; a new key ends existing grants and clients connect again.
+- **Roles.** OAuth sign-in uses the `admin` app by default, so a user who is not an administrator needs a role for that app. With **Require Role Access** on, such a user without one is refused with a message that names the app. See [Roles for each app](/Security/role-based-access#roles-for-each-app).
+- **Sign-in requests.** The shipped nginx configurations count `POST /mcp/<service>/login` toward the [sign-in request limits](/upgrades-and-migrations/upgrading-to-dreamfactory-8.0#web-server-request-limits).
+- **Function tools** cannot be saved enabled, and are not sent to the data daemon, while `DF_SCRIPTING_DISABLE=all` is set.
+
 ## Prerequisites
 
 A working DreamFactory installation, plus the following **on the server**:
@@ -495,7 +502,7 @@ This means the proxy's scheme isn't reaching PHP. Pass it through in your nginx 
 # in the http { } block
 map $http_x_forwarded_proto $fcgi_https { default off; https on; }
 
-# in server { } -> location ~ \.php$ { }
+# in server { } -> location ~ ^/index\.php(/|$) { }
 fastcgi_param HTTPS $fcgi_https;
 ```
 

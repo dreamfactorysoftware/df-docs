@@ -57,6 +57,14 @@ In the **Config** section, specify the root folder path:
 | ----- | ----------- | ------- |
 | Root Folder | Absolute path on the server | `/var/www/storage/files` |
 
+A relative path is a folder inside DreamFactory's `storage` folder (for example `app/uploads` is `/opt/dreamfactory/storage/app/uploads`). The root folder can be:
+
+- a folder outside the DreamFactory application folder that does not contain it (for example `/var/www/storage/files` or `/srv/files`);
+- a folder inside `storage`, other than the storage folder itself and the folders DreamFactory uses for its own files (`storage/framework`, `storage/databases`, `storage/scripting`, `storage/bootstrap`);
+- a folder inside `public`, to serve static files.
+
+Other folders inside the application folder are refused when the service is saved (`400`). Set `DF_FILE_ALLOW_APPLICATION_DIRECTORIES=true` in `.env` to allow them. With `DF_SCRIPTING_DISABLE=all`, the root folder must be inside `storage`.
+
 :::warning[Permissions]
 Ensure the web server user (e.g., `www-data`, `nginx`) has read/write permissions on the specified root folder:
 
@@ -267,7 +275,10 @@ Restart your web server and PHP-FPM after making changes.
 | 404 | Not Found | File or folder does not exist | Verify the path exists on the server |
 | 409 | Conflict | File already exists | Use PUT to overwrite or delete first |
 | 413 | Payload Too Large | File exceeds upload limit | Increase server upload limits |
+| 400 | The root folder may not be inside the application directory … | Root folder in an application folder | Use a folder in `storage`, `public` or outside the application, or set `DF_FILE_ALLOW_APPLICATION_DIRECTORIES=true` |
+| 400 | Files named '…' cannot be stored in the public web folder. | A PHP script or web server configuration file (`.htaccess`, `.user.ini`, `web.config`) written into `public` | Store such files outside `public` |
 | 500 | Internal Server Error | Server-side error | Check DreamFactory logs for details |
+| 500 | Local file service folder mis-configured. … | An existing service's root folder is not allowed | Move the root folder (see Step 4) |
 
 ### Troubleshooting Permissions
 
@@ -292,6 +303,10 @@ sudo find /var/www/storage/files -type f -exec chmod 644 {} \;
 ### Path Traversal Protection
 
 DreamFactory sanitizes paths to prevent directory traversal attacks. Requests containing `../` or absolute paths outside the root folder are rejected.
+
+### Files in the public folder
+
+The web server runs `public/index.php` as its only PHP script. Uploads, moves, copies and zip extraction do not write PHP scripts (`.php`, `.phtml`, `.phar` and similar) or web server configuration files (`.htaccess`, `.htpasswd`, `.user.ini`, `web.config`) into `public` or folders linked from it. Other files, such as static sites, `index.html` and images, work as usual. Paths are resolved through symbolic links before this check.
 
 ### Role-Based Access Control
 

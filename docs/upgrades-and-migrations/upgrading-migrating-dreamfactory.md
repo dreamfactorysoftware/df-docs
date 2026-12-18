@@ -39,6 +39,7 @@ Use the table below to identify the appropriate upgrade method based on your cur
 | 6.x | 7.x | In-place or fresh migration | PHP 8.3+ required; significant dependency updates — test in staging first |
 | 7.0–7.6 | 7.7.x | In-place (check out the release tag) | Laravel 11 → 13; PHP 8.3+; commercial installs need the 7.7.x composer files. See [Upgrading to 7.7.x](#upgrading-to-77x) |
 | 7.0–7.7.x | 7.8.0 | In-place (check out the release tag) | Directly from any 7.x release, no intermediate versions needed; PHP 8.3+; commercial installs need the 7.8.0 composer files. From 7.6.x or earlier, the 7.7.x notes apply too. See [Upgrading to 7.8.0](#upgrading-to-780) |
+| 7.x | 8.0 | In-place (check out the release tag) | Read [Upgrading to DreamFactory 8.0](/upgrades-and-migrations/upgrading-to-dreamfactory-8.0) first: roles per app, sign-in limits, web server and PHP configuration, local file service folders |
 | Any | Cross-server | Full migration (see below) | Use the Major Version Migration process to copy `.env` and system database |
 
 **Breaking changes to watch for:**
@@ -47,7 +48,12 @@ Use the table below to identify the appropriate upgrade method based on your cur
 - **4.x → 5.x**: PHP moves from 7.x to 8.1. Reinstall any PHP extensions you added by hand for the new PHP version.
 - **6.x → 7.x**: PHP 8.3 required from 7.0.1 onward (7.0.0 still declares PHP 8.1); Composer 2 required; some deprecated API behaviors removed.
 - **7.6.x → 7.7.x**: The framework moves from Laravel 11 to Laravel 13, which changes the default cache store and several configuration files. `CACHE_STORE` must be set in `.env` — see [Upgrading to 7.7.x](#upgrading-to-77x).
+- **7.x → 8.0**: A signed-in user gets the role assigned for the app in use, otherwise the app's default role; failed sign-ins are limited (set `DF_LOGIN_TRUSTED_PROXIES` behind a proxy); `.user.ini` files are not read; local file service roots inside the application folder are refused — see [Upgrading to DreamFactory 8.0](/upgrades-and-migrations/upgrading-to-dreamfactory-8.0).
 - **7.7.x → 7.8.0**: Only the root administrator can manage administrator accounts, and DreamFactory connects to hosts on your internal network for SOAP services and URL downloads only when they are listed in `DF_OUTBOUND_ALLOWED_HOSTS` — see [Upgrading to 7.8.0](#upgrading-to-780).
+
+## Upgrading to 8.0
+
+DreamFactory 8.0 is an in-place upgrade from 7.x, using the [Minor Version Upgrade process](#upgrade-process) below. It changes how roles are chosen for users of each app, adds sign-in limits, runs `public/index.php` as the only PHP script in the shipped web server configurations, and sets rules for local file service folders. Read [Upgrading to DreamFactory 8.0](/upgrades-and-migrations/upgrading-to-dreamfactory-8.0) before you start, and run `php artisan df:app-role-report` after the migrations.
 
 ## Upgrading to 7.8.0
 
@@ -119,6 +125,8 @@ Before starting any upgrade, complete these steps to ensure you can recover if s
 6. **Test in a staging environment first** — if possible, clone your instance to a staging server and run the upgrade there before applying it to production.
 
 7. **Commercial installs: get the composer files for the target version** — request the `composer.json`, `composer.json-dist` and `composer.lock` for the version you are upgrading to from DreamFactory support, and note your current license level on **System > Config > System Info**.
+
+8. **Upgrading to 8.0: note who works through which app** — non-admin users of the admin UI, API Docs and File Manager, scheduled tasks that run as a user, your proxy addresses, and local file service root folders (see [Upgrading to DreamFactory 8.0](/upgrades-and-migrations/upgrading-to-dreamfactory-8.0#before-you-start)).
 
 ## Rolling Back an Upgrade
 

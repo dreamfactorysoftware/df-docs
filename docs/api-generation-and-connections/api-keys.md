@@ -27,3 +27,12 @@ Let's walk through each field:
 * **Assign a Default Role**: Use this field to assign the newly created role to your application. Click on the select box and choose the role.
 
 Click **Save** button and the new API key is generated.
+
+## API keys, default roles and user roles
+
+The API key identifies the app a request comes through. The role used for a request is:
+
+- with no signed-in user, the app's default role;
+- with a signed-in user, the role assigned to that user for this app (under **Users**, the user's **Roles** list), otherwise the app's default role. A role assigned to a user for another app does not apply to this app.
+
+An app's default role applies to every call made with its key, including calls without a session, so give an app a default role only when everyone who has the key may use it. The built-in `admin`, `api_docs` and `file_manager` apps have the same keys on every installation. See [Roles for each app](/Security/role-based-access#roles-for-each-app).
