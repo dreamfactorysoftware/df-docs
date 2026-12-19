@@ -134,7 +134,40 @@ console.
 | `df:stats verify [--from= --to=] [--file=export.json]` | check the stored days, or an exported report, against the integrity chain; exit code 1 on a mismatch |
 | `df:stats rebuild --from-journal [--dry-run]` | restore missing or damaged days from the journal; days that still verify are never changed |
 | `df:stats ack --file= \| --line=` | import an acknowledgement of a report from DreamFactory (installations without outbound access) |
-| `df:stats purge --confirm` | remove all request statistics tables and files |
+| `df:stats install` | create the request statistics tables that are missing (see [When something fails](#when-something-fails)) |
+| `df:stats repair` | the same, and add unique keys that are missing on existing tables |
+| `df:stats purge --confirm` | remove the request statistics tables and the files request statistics wrote; other files in the configured directories are left alone |
+
+With `DF_STATS_ENABLED=false` every command except `status` prints that request statistics are turned off and does
+nothing.
+
+`flush` and `rollup` run straight away even while the node is paused (see below), and a run that succeeds ends the
+pause. `rollup --scheduled`, used by the scheduler and the Windows task, respects the pause, works in short
+budgets, ends itself after four minutes (on Windows the task's own ten-minute limit applies) and always exits with
+code 0.
+
+## When something fails
+
+Request statistics never change how DreamFactory answers a request, and a failure in them never stops a request,
+a job, a migration or an install:
+
+- **Recording** appends to the buffer without waiting: if a buffer file is busy the next one is used, and if the
+  buffer cannot be written the request is counted as dropped. Requests are never answered more slowly because of it.
+- **Database work** (storing, rolling up, administrator reads) uses its own connection with short limits: 3 seconds
+  to connect, and lock and statement timeouts of 5 seconds on web requests and 30 seconds in commands. A lost
+  connection is not reopened within the same run. Only one run at a time works on a node's buffer.
+- **Pauses**: when the database cannot be reached, the tables are missing or a rollup fails, the node pauses that
+  work for 60 seconds, doubling after each further failure up to one hour. Recording goes on meanwhile (up to
+  `DF_STATS_SEGMENT_CAP_MB`), and the first run that succeeds ends the pause. `df:stats status` shows `paused (db)` or
+  `paused (rollup)` with the reason and the time it ends; the summary of `GET system/statistics` has the same under
+  `health.paused`.
+- **Logging**: each kind of failure is logged at most once an hour per node.
+- **Tables**: the migration never fails because of these tables. If they could not be created (for example the
+  database user may not create tables), `df:stats status` says `tables missing`, `system/statistics` answers 503, and
+  `php artisan df:stats install` creates them once the cause is fixed.
+- **Day closing** reads everything it needs before it writes, and writes only the statistics tables.
+
+To turn everything off, set `DF_STATS_ENABLED=false` (see [Settings](#settings)).
 
 ## Licence reports and the attestation line
 
@@ -183,18 +216,22 @@ container environment; see the df-docker and df-helm READMEs).
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
-| `DF_STATS_ENABLED` | `true` | Record request statistics. Turn off only for troubleshooting; the gap shows as days without data. |
+| `DF_STATS_ENABLED` | `true` | Record request statistics. Any value other than `true`, `1`, `yes` or `on` turns them off: nothing is recorded, nothing is written to the database and `df:stats` commands other than `status` do nothing. Turn off only for troubleshooting; the gap shows as days without data. |
 | `DF_STATS_ENVIRONMENT` | `unspecified` | Declared environment: `production`, `non-production` or `unspecified`. |
 | `DF_STATS_PATH` | `storage/framework/stats` | Buffer directory. Relative values resolve against the install root. |
 | `DF_STATS_JOURNAL` | `true` | Keep the journal. |
 | `DF_STATS_JOURNAL_PATH` | `storage/framework/stats-journal` | Journal directory. Keep it outside every file service root. |
 | `DF_STATS_INLINE_FLUSH` | `auto` | When buffered requests are stored from web requests: `auto`, `always` or `never`. With `never` they are stored only by the scheduler, the request to the server itself (see Platform notes), administrator reads and `df:stats` commands. |
-| `DF_STATS_INTERNAL_BASE_URL` | empty | Origin DreamFactory uses to call itself, for example `http://127.0.0.1`. The installers and the Docker image set it. |
+| `DF_STATS_INTERNAL_BASE_URL` | empty | Origin DreamFactory uses to call itself, for example `http://127.0.0.1`. The installers and the Docker image set it. The request to the server itself (see Platform notes) is only sent to an IP address. |
 | `DF_STATS_SEGMENT_CAP_MB` | `64` | Per-node limit of buffered, not yet stored requests, in MB. |
 | `DF_STATS_RETENTION_DAYS` | `400` | Days the daily records are kept (minimum 400). |
 | `DF_STATS_CHECKIN` | `false` | Submit the licence report. Disabled; no destination is configured in this release. |
 | `DF_STATS_CHECKIN_URL` | empty | Destination of the licence report. Empty means nothing is ever sent. |
 | `DF_STATS_PROXY` | empty | Outbound proxy for the licence report. |
+
+After changing a setting on an installation that caches its configuration (`php artisan config:cache`), run
+`php artisan config:cache` (or `config:clear`) again, and restart queue workers and message subscribers: they keep
+the settings they started with until they restart.
 
 ## Platform notes
 
@@ -210,5 +247,5 @@ container environment; see the df-docker and df-helm READMEs).
 - **Several nodes on one system database**: each node buffers on its own; one node at a time rolls up, chosen through
   a lease row in the database.
 - **Cached routes**: installations that run `php artisan route:cache` need `route:cache` (or `route:clear`) again
-  after the upgrade, so the internal route used by the request to the server itself exists. Until then, storing
-  falls back to a small amount of work on web requests after 15 minutes.
+  after the upgrade, so the internal route used by the request to the server itself exists. Until then, buffered
+  requests are stored by the scheduler, administrator reads and `df:stats` commands.
