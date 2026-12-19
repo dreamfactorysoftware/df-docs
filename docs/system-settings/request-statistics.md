@@ -29,12 +29,18 @@ Per request:
   limit, unknown route);
 - the ids of the app, role and user that made the request, and of the DreamFactory agent when an agent made it
   (kept locally only);
-- for MCP requests, the MCP method, the tool name and the number of tool calls.
+- for MCP requests, the MCP method, the tool name and the number of tool calls;
+- for requests from outside DreamFactory, three classes computed on this instance when the request is recorded (see
+  [Request classes](#request-classes)): the kind of client from its `User-Agent` header, the kind of host name the
+  client used, and the kind of client address. The header values, host names and addresses are not stored.
 
 Per node (each server, container or pod that serves requests):
 
 - the hostname (kept locally only), PHP version, server API, operating system family and install type;
-- CPU and memory limits and the clock offset from the database server.
+- CPU and memory limits (the CPU quota only when the container or pod has one) and the clock offset from the
+  database server;
+- the declared environment and the classes of the node's settings, refreshed at most hourly (see
+  [Environments, nodes and copies](#environments-nodes-and-copies)).
 
 Once a day, an inventory:
 
@@ -49,14 +55,17 @@ Once a day, an inventory:
 For each closed day, the day's facts:
 
 - the number of distinct services, tools, apps, roles, users, agents and connections with requests that day, the
-  busiest hour's request count and the number of nodes seen;
+  busiest hour's request count, the requests per UTC hour (`hours`) and the number of nodes seen;
 - AI calls from the AI usage log by provider type and model: calls, input and output tokens, errors and, when the
-  log records it, cost (model ids that are not public vendor model names are replaced by a keyed hash).
+  log records it, cost (model ids that are not public vendor model names are replaced by a keyed hash);
+- the environment facts of the day's nodes, requests per node, the request class counts, node-hours and CPU hours,
+  and the classes of the connections used (see [Day facts](#day-facts)).
 
 ## What is not recorded
 
-Request and response data, queries and filters, credentials, IP addresses, email addresses and user agents are never
-recorded.
+Request and response data, queries and filters, credentials and email addresses are never recorded. User agents, the
+host names clients use, client IP addresses and `X-Forwarded-For` values are read only to classify the request (see
+[Request classes](#request-classes)); the values themselves are never stored.
 
 The local tables hold service, app and tool names and ids so that administrators can read their own statistics. The
 licence report (export) replaces every name with a keyed hash and omits ids and hostnames.
@@ -75,10 +84,15 @@ Each request appends one line to the buffer after the response is sent (on php-f
 administrator's statistics read, by the scheduler where one runs, or by `php artisan df:stats flush`. A day is closed
 48 hours after it ends (UTC), so late data from any node is included before the day's totals are fixed.
 
-Closing a day needs the `name_salt` row that the migration stores in `stat_state`; it is never recreated, because a
-new value would make the keyed names of later days unrelated to earlier ones. If the row is lost, no day closes until
-it is restored from a database backup; `df:stats status`, `df:stats show` and the summary (`day_close`) say so, and the
-open days remain readable.
+The installation's identity (`env_id`, `name_salt` and `first_day` in `stat_state`) is created by the first rollup,
+not by the migration, so a system database migrated while an image was built gets its own identity on each
+installation started from it. Until then `df:stats status` shows `identity: not created yet` and days wait to be
+closed.
+
+Closing a day needs the `name_salt` row; once a day has been closed it is never recreated, because a new value would
+make the keyed names of later days unrelated to earlier ones. If the row is lost, no day closes until it is restored
+from a database backup; `df:stats status`, `df:stats show` and the summary (`day_close`) say so, and the open days
+remain readable.
 
 :::warning
 Do not point a file service at `storage/framework` or at the directories configured in `DF_STATS_PATH` and
@@ -94,13 +108,13 @@ access). Each read first stores any buffered requests.
 
 | Endpoint | Returns |
 |----------|---------|
-| `GET /api/v2/system/statistics` | today, the last seven days and the month to date for the main views, the integrity status, buffer storage health, whether days can be closed (`day_close`) and the previous month's attestation line |
+| `GET /api/v2/system/statistics` | today, the last seven days and the month to date for the main views, the integrity status, buffer storage health, whether days can be closed (`day_close`), the previous month's attestation line and the declared environment of each node seen in the last 24 hours with its notes (`environments`) |
 | `GET /api/v2/system/statistics/daily?from=&to=&view=&group_by=` | daily rows for a period of up to 400 days, for one view, grouped by any of `service`, `channel`, `origin`, `status`, `cache_hit`, `app_class`, `verb`, `tool`, `agent` |
 | `GET /api/v2/system/statistics/hourly?day=` | hourly totals for one day (last 35 days) |
 | `GET /api/v2/system/statistics/snapshot?day=` | the daily inventory and the facts of a closed day |
 | `GET /api/v2/system/statistics/report?month=YYYY-MM` | the licence report for a month (the same document as `df:stats export`) |
 | `GET /api/v2/system/statistics/integrity` | verification result, journal status, report submission state and attestation lines |
-| `GET /api/v2/system/statistics/nodes` | the nodes that recorded requests, with their hostnames |
+| `GET /api/v2/system/statistics/nodes` | the nodes that recorded requests, with their hostnames and environment facts (`env`) |
 
 The views are:
 
@@ -125,7 +139,7 @@ console.
 
 | Command | What it does |
 |---------|--------------|
-| `php artisan df:stats` or `df:stats status` | whether recording is on, the buffer per node, whether the buffer directory is writable, the last rollup, whether days can be closed and the journal status |
+| `php artisan df:stats` or `df:stats status` | whether recording is on, this node's declared environment, the buffer per node, whether the buffer directory is writable, the last rollup, the installation identity, the declared environment of the nodes seen in the last 24 hours with notes, whether days can be closed and the journal status |
 | `df:stats show [--from= --to= --view= --by= --json]` | the summary, or daily rows of a view grouped by the given dimensions |
 | `df:stats flush [--all]` | store this node's buffered requests now; `--all` also takes the file being written and every node directory |
 | `df:stats rollup [--force]` | store, roll up and close days now |
@@ -134,8 +148,9 @@ console.
 | `df:stats verify [--from= --to=] [--file=export.json]` | check the stored days, or an exported report, against the integrity chain; exit code 1 on a mismatch |
 | `df:stats rebuild --from-journal [--dry-run]` | restore missing or damaged days from the journal; days that still verify are never changed |
 | `df:stats ack --file= \| --line=` | import an acknowledgement of a report from DreamFactory (installations without outbound access) |
-| `df:stats install` | create the request statistics tables that are missing (see [When something fails](#when-something-fails)) |
+| `df:stats install` | create the request statistics tables that are missing and add columns that newer versions added (see [When something fails](#when-something-fails)) |
 | `df:stats repair` | the same, and add unique keys that are missing on existing tables |
+| `df:stats new-env` | give this installation its own identity, for a copy of a system database that is now a separate installation (see [Copies of the system database](#copies-of-the-system-database)) |
 | `df:stats purge --confirm` | remove the request statistics tables and the files request statistics wrote; other files in the configured directories are left alone |
 
 With `DF_STATS_ENABLED=false` every command except `status` prints that request statistics are turned off and does
@@ -162,12 +177,142 @@ a job, a migration or an install:
   `paused (rollup)` with the reason and the time it ends; the summary of `GET system/statistics` has the same under
   `health.paused`.
 - **Logging**: each kind of failure is logged at most once an hour per node.
-- **Tables**: the migration never fails because of these tables. If they could not be created (for example the
+- **Tables**: the migrations never fail because of these tables. If they could not be created (for example the
   database user may not create tables), `df:stats status` says `tables missing`, `system/statistics` answers 503, and
-  `php artisan df:stats install` creates them once the cause is fixed.
+  `php artisan df:stats install` creates them once the cause is fixed. A column that a newer version adds (such as
+  `stat_node.env`) is only ever added by a migration or by `df:stats install` or `repair`, never while serving
+  requests; without it the statistics work and only the node's environment facts are not kept.
+- **Environment facts** are refreshed after a node's buffer has been stored, as a separate update; if it fails, only
+  the facts are missing, and the node does not pause.
 - **Day closing** reads everything it needs before it writes, and writes only the statistics tables.
 
 To turn everything off, set `DF_STATS_ENABLED=false` (see [Settings](#settings)).
+
+## Environments, nodes and copies
+
+An installation is one system database: every node that writes to it belongs to it, whether the nodes sit behind a
+load balancer, scale automatically or are replaced in a blue/green deployment. Each node records its own requests
+once, so neither load balancing nor scaling counts a request twice.
+
+### Declaring the environment
+
+Set `DF_STATS_ENVIRONMENT` in `.env` on every node (the Docker image and the Helm chart copy it from the container
+environment). The value is read by the web server, so a value set only in the shell of a console command does not
+count. Accepted values, without regard to case, spaces, dashes and underscores:
+
+| Declared as | Recorded as |
+|-------------|-------------|
+| `production`, `prod`, `prd`, `live` | `production` |
+| `dr`, `standby` | `production` (the alias records that the node is a standby) |
+| `non-production`, `nonprod`, `dev`, `development`, `test`, `testing`, `qa`, `uat`, `sit`, `staging`, `stage`, `stg`, `preprod`, `sandbox`, `demo`, `training`, `trial`, `perf`, `lab`, `poc` | `non-production` |
+| empty or `unspecified` | `unspecified` |
+| anything else | `unspecified`, and `df:stats status` notes that the value is not recognised |
+
+The value is recorded as the canonical value plus the alias it was given as (from the list above, or `other`); the
+text itself is not stored. `df:stats status` and the summary (`environments`) show each node's declaration and note
+when nodes declare both production and non-production, when some nodes declare a value and others do not, and when a
+value is not recognised.
+
+### Node environment facts
+
+Each node keeps a small set of facts about the environment it runs in (`stat_node.env`). Every value is classified on
+this instance into a short class; host names, the URL, the namespace and database names are never stored. Where a
+value has to be comparable between copies of the same installation, it is kept as a keyed hash (16 hexadecimal
+characters of an HMAC with the installation's name key). The facts are refreshed at most once an hour by the web
+server after it has stored its buffer; a console command fills them only for a node that has none yet.
+
+| Field | Values | Read from |
+|-------|--------|-----------|
+| `declared`, `alias` | `production`, `non-production`, `unspecified`; the alias (see above) | `DF_STATS_ENVIRONMENT` |
+| `app_env` | `production`, `non-production`, `default` (`local`, the shipped value), `other`, `unset` | `APP_ENV` |
+| `debug` | `0` or `1` | `APP_DEBUG` |
+| `url`, `url_h` | `default` (unset or localhost), `address`, `internal`, `nonprod`, `prod`, `named`; keyed hash of the host | the host of `APP_URL` |
+| `host` | `opaque` (a container id), `nonprod`, `prod`, `named` | the node's hostname |
+| `ns`, `ns_h` | `none` (not on Kubernetes), `nonprod`, `prod`, `named`; keyed hash | the Kubernetes namespace file (see Platform notes) |
+| `db_name`, `db_host` | `nonprod`, `prod`, `named`; `loopback`, `address`, `internal`, `nonprod`, `prod`, `named` | the system database name and host |
+| `platform` | `kubernetes`, `docker`, `windows` or the operating system family | the container runtime files |
+| `site`, `site_prev`, `site_at` | keyed id of the system database the node writes to; the previous one and when it changed | one catalog query, see below |
+
+Names are classified by whole words (split at `.`, `-`, `_`, `/` and `:`, with an optional number at the end):
+`dev`, `devel`, `develop`, `development`, `test`, `testing`, `tst`, `qa`, `uat`, `sit`, `stage`, `staging`, `stg`,
+`sandbox`, `sbx`, `demo`, `poc`, `preprod`, `nonprod`, `preview`, `perf`, `loadtest`, `playground` and `scratch`
+(and `pre` or `non` followed by `prod`) give `nonprod`; `prod`, `production`, `prd` and `live` give `prod`; both or
+neither give `named`. So `dev2` and `qa01` match, while `latest`, `developer` and `contest` do not. In DNS names only
+the labels left of the registered domain are looked at (`api.acme-training.co.uk` is `named`, `dev.acme.com` is
+`nonprod`). Addresses, single-label names and names under `.local`, `.internal`, `.lan`, `.home.arpa` and `.svc` are
+`internal`; names under `.test`, `.localhost`, `.example` and `.invalid` are `nonprod`.
+
+The site id identifies the database the installation currently runs on. Each node computes it at most hourly with one
+catalog query on the statistics connection:
+
+| System database | Read |
+|-----------------|------|
+| MySQL | `@@server_uuid` and `DATABASE()` |
+| MariaDB | `DATABASE()` only |
+| PostgreSQL | `pg_control_system().system_identifier` (when the database user may read it), `current_database()` and the database's oid |
+| SQL Server | `database_guid` of `sys.database_recovery_status` for `DB_ID()` (when readable) and `DB_NAME()` |
+| SQLite | the file's real path and inode (on Windows its creation time) |
+
+The values go into an HMAC with the name key; only the first 16 hexadecimal characters are kept. When the query
+fails the node keeps its last known site, so an unreadable catalog never looks like a change.
+
+### Copies of the system database
+
+A copy of the system database (a backup restored into another environment, a cloned virtual machine) carries the
+installation's identity and history. Its nodes write to another site, so the day facts record that the site changed,
+whether the same nodes wrote to the old and the new site, and the time between the last write under the old site and
+the first under the new one. When a recent closed day shows a new site, none of the nodes carried over and more than
+an hour passed in between, `df:stats status` and the summary note that the system database was restored, moved or
+copied:
+
+- if this is a separate installation (for example a test copy of production), run `php artisan df:stats new-env` on
+  it once. It gives the copy its own identity and install key; days not yet closed are counted under the new
+  identity. On a database where no day has been closed yet (for example one that came with an image), it also
+  replaces the name key, so the copy's keyed values are unrelated to those of any other installation;
+- for a restore or move of this installation, or a failover of its database, nothing is needed.
+
+A failover under running nodes keeps the same nodes and is not noted; replacing every node during a short
+maintenance window is not noted either.
+
+### Keyed values and their limit
+
+Keyed hashes and ids (`url_h`, `ns_h`, `site`, node ids in the day facts, connection fingerprints) use a key derived
+from the `name_salt` row of the installation's own database, which never leaves it. Copies of one installation share
+the key, so their values can be compared with each other and with nothing else. Whoever holds the system database (the
+administrator, a backup, an image that contains one) also holds the key and could test guesses against these values;
+DreamFactory support never asks for the `stat_state` table.
+
+### Request classes
+
+Requests from outside DreamFactory carry three classes, computed when the request is recorded from header and server
+values that are cut to a fixed length:
+
+| Class | Values | From |
+|-------|--------|------|
+| agent | 1 none; 2 load balancer or platform health check (AWS ELB and Route 53, Google Cloud, Azure, Cloudflare, Envoy); 3 orchestrator probe (`kube-probe`, Consul); 4 uptime monitor (Datadog Synthetics, UptimeRobot, Pingdom, StatusCake, Site24x7, Blackbox exporter, New Relic, Zabbix, Uptime Kuma, Checkly and others); 5 browser; 6 API or load-test tool (Postman, Insomnia, HTTPie, Bruno, k6, JMeter and others); 7 other | `User-Agent` |
+| host | 1 address or internal name; 2 non-production name; 3 other name | `Host`, and `X-Forwarded-Host` only when `Host` is an address or internal name (as behind a proxy) |
+| client | 1 loopback; 2 private or reserved; 3 public | the connection's address, or the left-most `X-Forwarded-For` entry when it is a public address |
+
+Hourly and daily rows keep only the agent classes 2 to 4, in bits 8 to 10 of `flags` (so health checks, probes and
+monitors that reach an API path are always visible next to the totals). The other classes exist only in the daily
+counts of the day facts (`traffic`), so they never multiply the rows of a day.
+
+### Day facts
+
+Besides the counts listed under [What is recorded](#what-is-recorded), each closed day records:
+
+| Fact | Content |
+|------|---------|
+| `environment` | the declaration that covers most of the day's requests, or `mixed` when production and non-production each cover more than a tenth (nodes without facts count as unspecified) |
+| `env` | per declared value the nodes and requests; the aliases used; whether declarations differ (`mixed`) or only some nodes declare one (`partial`); node counts per class of each node fact; up to four `url_h` and `ns_h` values; up to four sites with their node counts, `site_switch`, `site_continuity` and `site_gap_s` |
+| `nodes` | requests per node, by keyed node id (12 hexadecimal characters; the 200 nodes with the most requests, the rest as `other`) |
+| `traffic` | requests from outside DreamFactory per agent, host and client class, with and without an app key and an admin session (keys such as `a5h3c3k1m0`), and per UTC hour those from browsers and other clients without an admin session |
+| `capacity` | node-hours with at least one recorded request (`active_node_hours`; idle nodes are not seen), CPU hours of the nodes that have a CPU quota, and the node-hours of nodes without one by their CPU count (a pod without a CPU limit sees every core of its host, so these are never turned into CPU hours) |
+| `hours` | requests per UTC hour |
+| `connectors.env` | the day's connections by class: `sample` (a sample database such as sakila, world, northwind, AdventureWorks, dellstore, pagila, chinook, classicmodels, employees or sportsdb), `nonprod` (a non-production host or database name), `loopback`, `other`, `unknown` |
+
+The inventory (`snapshot`) records the environment of the nodes seen in the last 24 hours, combined in the same way,
+and each node's classes.
 
 ## Licence reports and the attestation line
 
@@ -179,11 +324,17 @@ document ships with DreamFactory (`vendor/dreamfactory/df-core/resources/stats/p
 `df:stats attest` prints one line that summarises a month:
 
 ```
-DF-STAT v1 <environment id> <YYYY-MM> rv=<views version> days=<closed>/<in month> requests=<n> calls=<n> head=<chain head> chk=<check>
+DF-STAT v2 <environment id> <YYYY-MM> rv=<views version> days=<closed>/<in month> requests=<n> calls=<n> env=<p|n|u|m> site=<site|-> head=<chain head> chk=<check>
 ```
 
+`env` is the declared environment that covers most of the month's requests: `p` production, `n` non-production, `u`
+unspecified, or `m` when production and non-production each cover more than a tenth of them. `site` is the first six
+characters of the keyed id of the system database the nodes wrote to most (see
+[Copies of the system database](#copies-of-the-system-database)), or `-` when it is not known.
+
 The line can be copied into an email or a support ticket. `chk` catches transcription errors. A month with days that
-are not closed yet is only attested with `--partial`.
+are not closed yet is only attested with `--partial`. Lines of the earlier format (`DF-STAT v1`, without `env` and
+`site`) still verify.
 
 The software can also submit the licence report to DreamFactory. In this release this is disabled and no destination
 is configured: `DF_STATS_CHECKIN` is `false`, `DF_STATS_CHECKIN_URL` is empty and no report keys are configured, so
@@ -204,7 +355,9 @@ The limits are deliberate and worth knowing:
   change. Only a chain head that has left the installation (for example in an attestation line sent with a licence
   report) fixes the history up to that day.
 - Encrypting the tables locally would not change this, so DreamFactory does not do it.
-- `DF_STATS_ENVIRONMENT` is a declaration by the administrator.
+- `DF_STATS_ENVIRONMENT` is a declaration by the administrator. The environment facts next to it are signals
+  computed from the installation's own settings and traffic; they describe the installation and decide nothing on
+  it.
 - After an `APP_KEY` change, `verify` reports from which day the new key is in use.
 - On Kubernetes without a storage volume, the journal lives in the pod and is recreated with it; the database copy
   remains.
@@ -217,7 +370,7 @@ container environment; see the df-docker and df-helm READMEs).
 | Setting | Default | Meaning |
 |---------|---------|---------|
 | `DF_STATS_ENABLED` | `true` | Record request statistics. Any value other than `true`, `1`, `yes` or `on` turns them off: nothing is recorded, nothing is written to the database and `df:stats` commands other than `status` do nothing. Turn off only for troubleshooting; the gap shows as days without data. |
-| `DF_STATS_ENVIRONMENT` | `unspecified` | Declared environment: `production`, `non-production` or `unspecified`. |
+| `DF_STATS_ENVIRONMENT` | `unspecified` | Declared environment: `production`, `non-production` or `unspecified`, or one of the aliases listed under [Declaring the environment](#declaring-the-environment). Set the same value on every node of an installation. |
 | `DF_STATS_PATH` | `storage/framework/stats` | Buffer directory. Relative values resolve against the install root. |
 | `DF_STATS_JOURNAL` | `true` | Keep the journal. |
 | `DF_STATS_JOURNAL_PATH` | `storage/framework/stats-journal` | Journal directory. Keep it outside every file service root. |
@@ -243,7 +396,15 @@ the settings they started with until they restart.
 - **Docker**: keep `storage/` on a volume (the shipped compose files do). Containers that share a volume each use
   their own buffer directory; the buffer of a re-created container is picked up by the next one.
 - **Kubernetes (Helm)**: a `preStop` hook stores a pod's buffer before the pod stops. Enable the chart's optional
-  storage volume to keep `storage/` across pod restarts.
+  storage volume to keep `storage/` across pod restarts. Each pod reads its namespace from the file
+  `/var/run/secrets/kubernetes.io/serviceaccount/namespace` for its environment facts; only that file is read, never
+  the rest of the directory.
+- **Health checks**: point load balancer, orchestrator and uptime checks at `/status` (or `/`). Requests to these
+  paths are not recorded. Checks pointed at an API path are recorded and counted under their own class (see
+  [Request classes](#request-classes)).
+- **Images**: do not serve requests or run `df:stats rollup` while building an image that contains a migrated system
+  database. The first rollup creates the installation identity; an image built after one carries it, and every
+  installation started from the image then shares it until `df:stats new-env` is run on each.
 - **Several nodes on one system database**: each node buffers on its own; one node at a time rolls up, chosen through
   a lease row in the database.
 - **Cached routes**: installations that run `php artisan route:cache` need `route:cache` (or `route:clear`) again
