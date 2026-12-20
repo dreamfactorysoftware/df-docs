@@ -392,9 +392,9 @@ chain. It contains no request data, names, ids, hostnames or addresses.
   configuration, and `.env` values are read only while the configuration is not cached). Certificates are checked,
   redirects are not followed, and an answer that is not the receiver's (for example a sign-in page of a network that
   intercepts requests) counts as a failure.
-- **Without internet access**: everything stays in the system database and the reports are not lost. Write the
-  report with `php artisan df:stats export --sealed --out=<file>` (add `--month=YYYY-MM` or `--from=` and `--to=` for
-  another period) and send the file to DreamFactory (support@dreamfactory.com or your DreamFactory contact), or share
+- **Without internet access**: everything stays in the system database and the reports are not lost. Write last
+  month's report with `php artisan df:stats export --sealed --out=<file>` (add `--month=YYYY-MM`, or `--from=` and
+  `--to=`, for another period) and send the file to DreamFactory (support@dreamfactory.com or your DreamFactory contact), or share
   the attestation line of a month on a call. An acknowledgement DreamFactory sends back can be imported with
   `df:stats ack --file=` or `--line=`.
 
