@@ -169,13 +169,16 @@ a job, a migration or an install:
 - **Recording** appends to the buffer without waiting: if a buffer file is busy the next one is used, and if the
   buffer cannot be written the request is counted as dropped. Requests are never answered more slowly because of it.
 - **Database work** (storing, rolling up, administrator reads) uses its own connection with short limits: 3 seconds
-  to connect, and lock and statement timeouts of 5 seconds on web requests and 30 seconds in commands. A lost
-  connection is not reopened within the same run. Only one run at a time works on a node's buffer.
-- **Pauses**: when the database cannot be reached, the tables are missing or a rollup fails, the node pauses that
-  work for 60 seconds, doubling after each further failure up to one hour. Recording goes on meanwhile (up to
-  `DF_STATS_SEGMENT_CAP_MB`), and the first run that succeeds ends the pause. `df:stats status` shows `paused (db)` or
-  `paused (rollup)` with the reason and the time it ends; the summary of `GET system/statistics` has the same under
-  `health.paused`.
+  to connect, 2 seconds to wait for a lock, and statement timeouts of 5 seconds on web requests (20 seconds for the
+  queries of an administrator read) and 30 seconds in commands. Work started from a web request (after a response,
+  by the request to the server itself, or to bring the numbers up to date before an administrator read) starts no
+  statement after its time limit of about 3 seconds and continues with a later run. A lost connection is not
+  reopened within the same run. Only one run at a time works on a node's buffer.
+- **Pauses**: when the database cannot be reached or is too slow for such a run, the tables are missing or a rollup
+  fails, the node pauses that work for 60 seconds, doubling after each further failure up to one hour. Recording goes
+  on meanwhile (up to `DF_STATS_SEGMENT_CAP_MB`), and the first run that succeeds ends the pause. `df:stats status`
+  shows `paused (db)` or `paused (rollup)` with the reason and the time it ends; the summary of
+  `GET system/statistics` has the same under `health.paused`.
 - **Logging**: each kind of failure is logged at most once an hour per node.
 - **Tables**: the migrations never fail because of these tables. If they could not be created (for example the
   database user may not create tables), `df:stats status` says `tables missing`, `system/statistics` answers 503, and
