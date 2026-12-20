@@ -191,7 +191,8 @@ a job, a migration or an install:
 - **Pauses in the report**: every pause is noted when it starts, and the next day that closes lists the pauses of
   that day (and of earlier days noted after those closed) in its quality block as `paused`: the day, the part
   (`record`, `db`, `rollup`, `close` or `send`), the reason, the seconds paused, the number of pauses and of nodes.
-  `enabled_all_day` is `0` for a day on which recording paused.
+  The seconds are the length each pause was set to when it started, within that day; a pause that a successful run
+  ends early still counts in full. `enabled_all_day` is `0` for a day on which recording paused.
 - **Licence report**: see [The daily licence report](#the-daily-licence-report). A blocked or slow network never
   slows a request.
 - **Logging**: each kind of failure is logged at most once an hour per node.
