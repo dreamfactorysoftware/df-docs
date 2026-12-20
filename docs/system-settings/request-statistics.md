@@ -187,7 +187,7 @@ a job, a migration or an install:
   days already closed go on. Recording goes on meanwhile (up to `DF_STATS_SEGMENT_CAP_MB`), and the first run that
   succeeds ends the pause. `df:stats status` shows `paused (record)`, `paused (db)`, `paused (rollup)`,
   `paused (close)` or `paused (send)` with the reason and the time it ends; the summary of `GET system/statistics`
-  has the database and rollup pauses under `health.paused`.
+  has the same under `health.paused`, except a pause of recording.
 - **Pauses in the report**: every pause is noted when it starts, and the next day that closes lists the pauses of
   that day (and of earlier days noted after those closed) in its quality block as `paused`: the day, the part
   (`record`, `db`, `rollup`, `close` or `send`), the reason, the seconds paused, the number of pauses and of nodes.
@@ -390,9 +390,10 @@ chain. It contains no request data, names, ids, hostnames or addresses.
   `GET system/statistics/integrity` show it with the time of the next attempt. Recording and everything else go on.
 - **Networks**: where outbound HTTPS needs a proxy, set `DF_STATS_PROXY`. Without it, `HTTPS_PROXY` (or
   `ALL_PROXY`) and `NO_PROXY` apply when the PHP process sees them (php-fpm passes only the variables of its pool
-  configuration, and `.env` values are read only while the configuration is not cached). Certificates are checked,
-  redirects are not followed, and an answer that is not the receiver's (for example a sign-in page of a network that
-  intercepts requests) counts as a failure.
+  configuration, and `.env` values are read only while the configuration is not cached). Certificates are checked
+  (on Windows, unless `curl.cainfo` names a CA file, against the Windows certificate store), redirects are not
+  followed, and an answer that is not the receiver's (for example a sign-in page of a network that intercepts
+  requests) counts as a failure.
 - **Without internet access**: everything stays in the system database and the reports are not lost. Write last
   month's report with `php artisan df:stats export --sealed --out=<file>` (add `--month=YYYY-MM`, or `--from=` and
   `--to=`, for another period) and send the file to DreamFactory (support@dreamfactory.com or your DreamFactory contact), or share
