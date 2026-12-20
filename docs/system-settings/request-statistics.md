@@ -3,7 +3,7 @@ sidebar_position: 3
 title: Request Statistics
 id: request-statistics
 draft: false
-description: How DreamFactory records request statistics for administrators and licence reports, what is and is not recorded, where it is kept, and how to read, export and verify it.
+description: How DreamFactory records request statistics for administrators and licence reports, what is and is not recorded, where it is kept, the daily licence report sent to DreamFactory, and how to read, export and verify it.
 keywords: [DreamFactory request statistics, df:stats, system/statistics, licence report, attestation line, API request counts]
 ---
 
@@ -11,11 +11,13 @@ keywords: [DreamFactory request statistics, df:stats, system/statistics, licence
 
 DreamFactory records request statistics for administrators and licence reports. Every installation (Linux, Docker,
 Kubernetes and Windows, in every edition) counts the requests it serves, per service, method, status and caller type,
-and keeps daily totals in its own system database. Administrators read them through the system API or the
-`df:stats` command, and can export a licence report or print a one-line summary of a month.
+and keeps daily totals in its own system database. Once a day it sends a licence report to DreamFactory (see
+[The daily licence report](#the-daily-licence-report)). Administrators read the statistics through the system API or
+the `df:stats` command, and can export the licence report or print a one-line summary of a month.
 
-Recording is part of DreamFactory 8.0 and later; its tables are created by the database migrations of the
-upgrade. It needs no configuration, adds no background service and works without a scheduler.
+Recording and the daily licence report are part of DreamFactory 8.0 and later and are always on; the tables are
+created by the database migrations of the upgrade. They need no configuration, add no background service and work
+without a scheduler.
 
 ## What is recorded
 
@@ -78,6 +80,7 @@ licence report (export) replaces every name with a keyed hash and omits ids and 
 | Hourly rows | system database (`stat_hour`) | 35 days |
 | Daily rows, daily inventory and the integrity chain | system database (`stat_day`, `stat_snapshot`, `stat_chain` and related `stat_*` tables) | 400 days (`DF_STATS_RETENTION_DAYS`) |
 | Journal: a second copy of every closed day | `storage/framework/stats-journal` | 400 days |
+| Copy of each licence report sent to DreamFactory | `storage/framework/stats-sent` | 400 days |
 
 Each request appends one line to the buffer after the response is sent (on php-fpm) or as a single short file write
 (on other server APIs). The buffer is moved into the database in the background by later requests, by an
@@ -113,7 +116,7 @@ access). Each read first stores any buffered requests.
 | `GET /api/v2/system/statistics/hourly?day=` | hourly totals for one day (last 35 days) |
 | `GET /api/v2/system/statistics/snapshot?day=` | the daily inventory and the facts of a closed day |
 | `GET /api/v2/system/statistics/report?month=YYYY-MM` | the licence report for a month (the same document as `df:stats export`) |
-| `GET /api/v2/system/statistics/integrity` | verification result, journal status, report submission state and attestation lines |
+| `GET /api/v2/system/statistics/integrity` | verification result, journal status, the state of the daily licence report (`checkin`: destination, last day sent, last failure and next attempt) and attestation lines |
 | `GET /api/v2/system/statistics/nodes` | the nodes that recorded requests, with their hostnames and environment facts (`env`) |
 
 The views are:
@@ -139,11 +142,12 @@ console.
 
 | Command | What it does |
 |---------|--------------|
-| `php artisan df:stats` or `df:stats status` | whether recording is on, this node's declared environment, the buffer per node, whether the buffer directory is writable, the last rollup, the installation identity, the declared environment of the nodes seen in the last 24 hours with notes, whether days can be closed and the journal status |
+| `php artisan df:stats` or `df:stats status` | this node's declared environment, the buffer per node, whether the buffer directory is writable, any pause (see [When something fails](#when-something-fails)), the last rollup, the installation identity, the declared environment of the nodes seen in the last 24 hours with notes, whether days can be closed, the journal status and the daily licence report (last day sent, last failed attempt and the next one) |
 | `df:stats show [--from= --to= --view= --by= --json]` | the summary, or daily rows of a view grouped by the given dimensions |
 | `df:stats flush [--all]` | store this node's buffered requests now; `--all` also takes the file being written and every node directory |
 | `df:stats rollup [--force]` | store, roll up and close days now |
-| `df:stats export [--month=YYYY-MM \| --from= --to=] [--sealed] [--out=file]` | write the licence report; `--sealed` writes it encrypted to DreamFactory's public key, so that only DreamFactory can open it |
+| `df:stats export [--month=YYYY-MM \| --from= --to=] [--sealed] [--out=file]` | write the licence report (by default of the previous month); `--sealed` writes it encrypted to DreamFactory's public key, so that only DreamFactory can open it: this is the file to send from an installation without internet access |
+| `df:stats checkin [--dry-run]` | send the closed days not yet sent to DreamFactory now; `--dry-run` shows the report that would be sent, in plain form, and the destination, without sending |
 | `df:stats attest [--month=YYYY-MM] [--partial]` | print the attestation line of a month |
 | `df:stats verify [--from= --to=] [--file=export.json]` | check the stored days, or an exported report, against the integrity chain; exit code 1 on a mismatch |
 | `df:stats rebuild --from-journal [--dry-run]` | restore missing or damaged days from the journal; days that still verify are never changed |
@@ -152,10 +156,6 @@ console.
 | `df:stats repair` | the same, and add unique keys that are missing on existing tables |
 | `df:stats new-env` | give this installation its own identity, for a copy of a system database that is now a separate installation (see [Copies of the system database](#copies-of-the-system-database)) |
 | `df:stats rekey` | replace the installation's signing key; the previous key signs a statement for the new one (see [Licence reports and the attestation line](#licence-reports-and-the-attestation-line)) |
-| `df:stats purge --confirm` | remove the request statistics tables and the files request statistics wrote; other files in the configured directories are left alone |
-
-With `DF_STATS_ENABLED=false` every command except `status` prints that request statistics are turned off and does
-nothing.
 
 `flush` and `rollup` run straight away even while the node is paused (see below), and a run that succeeds ends the
 pause. `rollup --scheduled`, used by the scheduler and the Windows task, respects the pause, works in short
@@ -169,6 +169,9 @@ a job, a migration or an install:
 
 - **Recording** appends to the buffer without waiting: if a buffer file is busy the next one is used, and if the
   buffer cannot be written the request is counted as dropped. Requests are never answered more slowly because of it.
+  When writing the buffer keeps failing or is slow on a node (ten errors within a minute, five writes that take a
+  quarter of a second, or one that takes two seconds), recording pauses on that node for a minute, then for twice as
+  long after each further pause within an hour of the last, up to an hour. Requests in a pause are not recorded.
 - **Database work** (storing, rolling up, administrator reads) uses its own connection with short limits: 3 seconds
   to connect, 2 seconds to wait for a lock, and statement timeouts of 5 seconds on web requests (20 seconds for the
   queries of an administrator read) and 30 seconds in `df:stats` commands. Work started from a web request (after a
@@ -179,10 +182,18 @@ a job, a migration or an install:
   stored then is counted as dropped. A lost connection is not reopened within the same run. Only one run at a time
   works on a node's buffer.
 - **Pauses**: when the database cannot be reached or is too slow for such a run, the tables are missing or a rollup
-  fails, the node pauses that work for 60 seconds, doubling after each further failure up to one hour. Recording goes
-  on meanwhile (up to `DF_STATS_SEGMENT_CAP_MB`), and the first run that succeeds ends the pause. `df:stats status`
-  shows `paused (db)` or `paused (rollup)` with the reason and the time it ends; the summary of
-  `GET system/statistics` has the same under `health.paused`.
+  fails, the node pauses that work for 60 seconds, doubling after each further failure up to one hour. A day that
+  cannot be closed for another reason pauses only the closing of days; storing, the journal and the licence report of
+  days already closed go on. Recording goes on meanwhile (up to `DF_STATS_SEGMENT_CAP_MB`), and the first run that
+  succeeds ends the pause. `df:stats status` shows `paused (record)`, `paused (db)`, `paused (rollup)`,
+  `paused (close)` or `paused (send)` with the reason and the time it ends; the summary of `GET system/statistics`
+  has the database and rollup pauses under `health.paused`.
+- **Pauses in the report**: every pause is noted when it starts, and the next day that closes lists the pauses of
+  that day (and of earlier days noted after those closed) in its quality block as `paused`: the day, the part
+  (`record`, `db`, `rollup`, `close` or `send`), the reason, the seconds paused, the number of pauses and of nodes.
+  `enabled_all_day` is `0` for a day on which recording paused.
+- **Licence report**: see [The daily licence report](#the-daily-licence-report). A blocked or slow network never
+  slows a request.
 - **Logging**: each kind of failure is logged at most once an hour per node.
 - **Tables**: the migrations never fail because of these tables. If they could not be created (for example the
   database user may not create tables), `df:stats status` says `tables missing`, `system/statistics` answers 503, and
@@ -192,9 +203,6 @@ a job, a migration or an install:
 - **Environment facts** are refreshed after a node's buffer has been stored, as a separate update; if it fails, only
   the facts are missing, and the node does not pause.
 - **Day closing** reads everything it needs before it writes, and writes only the statistics tables.
-
-To turn everything off, set `DF_STATS_ENABLED=false` (see [Settings](#settings)); with the Helm chart, set
-`dreamfactory.stats.enabled=false`.
 
 ## Environments, nodes and copies
 
@@ -357,17 +365,46 @@ checks it. When the previous key is no longer available, for example after a sys
 statistics state, reports carry no statement, and DreamFactory asks the administrator to confirm the key change
 before it counts the days reported under the new key.
 
-The software can also submit the licence report to DreamFactory. In this release this is disabled and no destination
-is configured: `DF_STATS_CHECKIN` is `false` and `DF_STATS_CHECKIN_URL` is empty, so nothing is sent.
-`df:stats status` shows `report submission: disabled`.
+## The daily licence report
+
+Once a day every installation sends DreamFactory a licence report: the closed days it has not sent yet, in the form
+`df:stats export` writes (see above), sealed to DreamFactory's public key so that only DreamFactory can open it. It
+contains counts (requests and calls per day, broken down by keyed service and tool hashes, method, status and caller
+type), keyed hashes instead of names, the facts of each day and of the environment (DreamFactory version, edition,
+platform, declared environment and the node facts described above), each day's quality block and the integrity
+chain. It contains no request data, names, ids, hostnames or addresses.
+
+- **Destination**: `https://updates.dreamfactory.com/stat-report/v1`. It is part of the software and cannot be
+  changed. DreamFactory answers with an acknowledgement signed with its key; the installation checks it and records
+  the last day acknowledged.
+- **Always on**: no setting turns the report off. A copy of each report sent is kept in
+  `storage/framework/stats-sent` for the retention period.
+- **When**: the scheduled task (`df:stats rollup --scheduled`) sends it where a scheduler runs; otherwise a rollup
+  started after a response (php-fpm) or through the request to the server itself does. A report is never sent while a
+  client waits for a response, including an administrator's statistics read.
+- **Time limits and retries**: an attempt from the scheduled task waits at most 20 seconds (5 to connect); one
+  started by a web request gets only what is left of its 3-second budget. After a failure the next attempt comes an
+  hour later, then two, four and so on, up to a day apart. Each failed attempt logs one line with a short reason
+  (such as `dns`, `connect`, `timeout`, `tls`, `proxy` or `http_503`); `df:stats status` and
+  `GET system/statistics/integrity` show it with the time of the next attempt. Recording and everything else go on.
+- **Networks**: where outbound HTTPS needs a proxy, set `DF_STATS_PROXY`. Without it, `HTTPS_PROXY` (or
+  `ALL_PROXY`) and `NO_PROXY` apply when the PHP process sees them (php-fpm passes only the variables of its pool
+  configuration, and `.env` values are read only while the configuration is not cached). Certificates are checked,
+  redirects are not followed, and an answer that is not the receiver's (for example a sign-in page of a network that
+  intercepts requests) counts as a failure.
+- **Without internet access**: everything stays in the system database and the reports are not lost. Write the
+  report with `php artisan df:stats export --sealed --out=<file>` (add `--month=YYYY-MM` or `--from=` and `--to=` for
+  another period) and send the file to DreamFactory (support@dreamfactory.com or your DreamFactory contact), or share
+  the attestation line of a month on a call. An acknowledgement DreamFactory sends back can be imported with
+  `df:stats ack --file=` or `--line=`.
 
 ## Integrity and its limits
 
 When a day is closed, its rows are written in a fixed canonical form, a digest of that form is stored and linked to
 the previous day's digest (a hash chain), and the day is appended to the journal. `df:stats verify` recomputes the
 digests and compares the chain with the journal. This detects accidental loss or edits of stored days, a damaged
-journal, gaps in recording (days with no data or nodes that stopped recording) and other data quality issues, which
-are listed in each day's quality block.
+journal, gaps in recording (days with no data, nodes that stopped recording, pauses with their reason) and other data
+quality issues, which are listed in each day's quality block.
 
 The limits are deliberate and worth knowing:
 
@@ -390,18 +427,15 @@ container environment; see the df-docker and df-helm READMEs).
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
-| `DF_STATS_ENABLED` | `true` | Record request statistics. Any value other than `true`, `1`, `yes` or `on` turns them off: nothing is recorded, nothing is written to the database and `df:stats` commands other than `status` do nothing. Turn off only for troubleshooting; the gap shows as days without data. |
 | `DF_STATS_ENVIRONMENT` | `unspecified` | Declared environment: `production`, `non-production` or `unspecified`, or one of the aliases listed under [Declaring the environment](#declaring-the-environment). Set the same value on every node of an installation. |
 | `DF_STATS_PATH` | `storage/framework/stats` | Buffer directory. Relative values resolve against the install root. |
 | `DF_STATS_JOURNAL` | `true` | Keep the journal. |
 | `DF_STATS_JOURNAL_PATH` | `storage/framework/stats-journal` | Journal directory. Keep it outside every file service root. |
-| `DF_STATS_INLINE_FLUSH` | `auto` | When buffered requests are stored from web requests: `auto`, `always` or `never`. With `never` they are stored only by the scheduler, the request to the server itself (see Platform notes), administrator reads and `df:stats` commands. |
+| `DF_STATS_INLINE_FLUSH` | `auto` | When buffered requests are stored from web requests: `auto` (after the response on php-fpm and LiteSpeed, otherwise through the request to the server itself, see Platform notes), `always` (in the request that starts a new buffer file, on every server API) or `never` (always through the request to the server itself). The scheduler, administrator reads and `df:stats` commands store them too. |
 | `DF_STATS_INTERNAL_BASE_URL` | empty | Origin DreamFactory uses to call itself, for example `http://127.0.0.1`. The installers and the Docker image set it. The request to the server itself (see Platform notes) is only sent to an IP address. |
 | `DF_STATS_SEGMENT_CAP_MB` | `64` | Per-node limit of buffered, not yet stored requests, in MB. |
 | `DF_STATS_RETENTION_DAYS` | `400` | Days the daily records are kept (minimum 400). |
-| `DF_STATS_CHECKIN` | `false` | Submit the licence report. Disabled; no destination is configured in this release. |
-| `DF_STATS_CHECKIN_URL` | empty | Destination of the licence report. Empty means nothing is ever sent. |
-| `DF_STATS_PROXY` | empty | Outbound proxy for the licence report. |
+| `DF_STATS_PROXY` | empty | Proxy for the daily licence report (`scheme://host:port`). Empty: `HTTPS_PROXY` (or `ALL_PROXY`) and `NO_PROXY` apply when the PHP process sees them (see [The daily licence report](#the-daily-licence-report)). |
 
 After changing a setting on an installation that caches its configuration (`php artisan config:cache`), run
 `php artisan config:cache` (or `config:clear`) again, and restart queue workers and message subscribers: they keep
