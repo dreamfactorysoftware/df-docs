@@ -151,6 +151,7 @@ console.
 | `df:stats install` | create the request statistics tables that are missing and add columns that newer versions added (see [When something fails](#when-something-fails)) |
 | `df:stats repair` | the same, and add unique keys that are missing on existing tables |
 | `df:stats new-env` | give this installation its own identity, for a copy of a system database that is now a separate installation (see [Copies of the system database](#copies-of-the-system-database)) |
+| `df:stats rekey` | replace the installation's signing key; the previous key signs a statement for the new one (see [Licence reports and the attestation line](#licence-reports-and-the-attestation-line)) |
 | `df:stats purge --confirm` | remove the request statistics tables and the files request statistics wrote; other files in the configured directories are left alone |
 
 With `DF_STATS_ENABLED=false` every command except `status` prints that request statistics are turned off and does
@@ -347,6 +348,14 @@ are not closed yet is only attested with `--partial`. Lines of the earlier forma
 DreamFactory's public keys ship with the software: a report written with `df:stats export --sealed` can only be
 opened by DreamFactory, so it can be sent by any means, and `df:stats ack` checks that an acknowledgement was signed
 by DreamFactory before importing it.
+
+Each report is signed with the installation's own key, which is created with the identity and kept in the system
+database. After `df:stats rekey` or `df:stats new-env`, the previous key signs a statement for the new key
+(`install_pk_change`: both keys, the environment id, the head of the last closed day and the time), and reports
+carry it until DreamFactory has acknowledged one of them. `df:stats verify --file` checks it. When the previous key is
+no longer available, for example after a system database was restored without its statistics state, reports carry
+no statement, and DreamFactory asks the administrator to confirm the key change before it counts the days reported
+under the new key.
 
 The software can also submit the licence report to DreamFactory. In this release this is disabled and no destination
 is configured: `DF_STATS_CHECKIN` is `false` and `DF_STATS_CHECKIN_URL` is empty, so nothing is sent.
