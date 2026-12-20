@@ -351,11 +351,11 @@ by DreamFactory before importing it.
 
 Each report is signed with the installation's own key, which is created with the identity and kept in the system
 database. After `df:stats rekey` or `df:stats new-env`, the previous key signs a statement for the new key
-(`install_pk_change`: both keys, the environment id, the head of the last closed day and the time), and reports
-carry it until DreamFactory has acknowledged one of them. `df:stats verify --file` checks it. When the previous key is
-no longer available, for example after a system database was restored without its statistics state, reports carry
-no statement, and DreamFactory asks the administrator to confirm the key change before it counts the days reported
-under the new key.
+(`install_pk_change`: both keys, the environment id, the last acknowledged head or else the head of the last closed
+day, and the time), and reports carry it until DreamFactory has acknowledged one of them. `df:stats verify --file`
+checks it. When the previous key is no longer available, for example after a system database was restored without its
+statistics state, reports carry no statement, and DreamFactory asks the administrator to confirm the key change
+before it counts the days reported under the new key.
 
 The software can also submit the licence report to DreamFactory. In this release this is disabled and no destination
 is configured: `DF_STATS_CHECKIN` is `false` and `DF_STATS_CHECKIN_URL` is empty, so nothing is sent.
