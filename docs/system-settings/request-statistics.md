@@ -143,7 +143,7 @@ console.
 | `df:stats show [--from= --to= --view= --by= --json]` | the summary, or daily rows of a view grouped by the given dimensions |
 | `df:stats flush [--all]` | store this node's buffered requests now; `--all` also takes the file being written and every node directory |
 | `df:stats rollup [--force]` | store, roll up and close days now |
-| `df:stats export [--month=YYYY-MM \| --from= --to=] [--out=file]` | write the licence report |
+| `df:stats export [--month=YYYY-MM \| --from= --to=] [--sealed] [--out=file]` | write the licence report; `--sealed` writes it encrypted to DreamFactory's public key, so that only DreamFactory can open it |
 | `df:stats attest [--month=YYYY-MM] [--partial]` | print the attestation line of a month |
 | `df:stats verify [--from= --to=] [--file=export.json]` | check the stored days, or an exported report, against the integrity chain; exit code 1 on a mismatch |
 | `df:stats rebuild --from-journal [--dry-run]` | restore missing or damaged days from the journal; days that still verify are never changed |
@@ -325,7 +325,8 @@ and each node's classes.
 
 `df:stats export` (or `GET system/statistics/report`) produces a JSON document with, per closed day, the daily rows
 (names replaced by keyed hashes), the inventory, the day's facts and a data quality block, plus the totals of the
-period and the integrity chain. It contains no request data, names, ids, hostnames or addresses. A JSON Schema for the
+period and the integrity chain. It contains no request data, names, ids, hostnames or addresses. Only days within
+the retention period (`DF_STATS_RETENTION_DAYS`) are included; older days are no longer stored. A JSON Schema for the
 document ships with DreamFactory (`vendor/dreamfactory/df-core/resources/stats/payload-v1.schema.json`).
 
 `df:stats attest` prints one line that summarises a month:
@@ -343,9 +344,13 @@ The line can be copied into an email or a support ticket. `chk` catches transcri
 are not closed yet is only attested with `--partial`. Lines of the earlier format (`DF-STAT v1`, without `env` and
 `site`) still verify.
 
+DreamFactory's public keys ship with the software: a report written with `df:stats export --sealed` can only be
+opened by DreamFactory, so it can be sent by any means, and `df:stats ack` checks that an acknowledgement was signed
+by DreamFactory before importing it.
+
 The software can also submit the licence report to DreamFactory. In this release this is disabled and no destination
-is configured: `DF_STATS_CHECKIN` is `false`, `DF_STATS_CHECKIN_URL` is empty and no report keys are configured, so
-nothing is sent. `df:stats status` shows `report submission: disabled`.
+is configured: `DF_STATS_CHECKIN` is `false` and `DF_STATS_CHECKIN_URL` is empty, so nothing is sent.
+`df:stats status` shows `report submission: disabled`.
 
 ## Integrity and its limits
 
