@@ -189,7 +189,8 @@ a job, a migration or an install:
   the facts are missing, and the node does not pause.
 - **Day closing** reads everything it needs before it writes, and writes only the statistics tables.
 
-To turn everything off, set `DF_STATS_ENABLED=false` (see [Settings](#settings)).
+To turn everything off, set `DF_STATS_ENABLED=false` (see [Settings](#settings)); with the Helm chart, set
+`dreamfactory.stats.enabled=false`.
 
 ## Environments, nodes and copies
 
