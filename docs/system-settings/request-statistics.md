@@ -77,6 +77,7 @@ licence report (export) replaces every name with a keyed hash and omits ids and 
 | What | Where | Kept for |
 |------|-------|----------|
 | Buffer of recent requests (one small file per node and minute) | `storage/framework/stats` | until stored in the database, usually within minutes |
+| The same while that directory is busy, slow or does not answer | the server's memory (`/dev/shm`, or the temp directory where there is none) | until moved to `storage/framework/stats` or stored in the database, usually within a minute or two |
 | Hourly rows | system database (`stat_hour`) | 35 days |
 | Daily rows, daily inventory and the integrity chain | system database (`stat_day`, `stat_snapshot`, `stat_chain` and related `stat_*` tables) | 400 days (`DF_STATS_RETENTION_DAYS`) |
 | Journal: a second copy of every closed day | `storage/framework/stats-journal` | 400 days |
@@ -142,7 +143,7 @@ console.
 
 | Command | What it does |
 |---------|--------------|
-| `php artisan df:stats` or `df:stats status` | this node's declared environment, the buffer per node, whether the buffer directory is writable, any pause (see [When something fails](#when-something-fails)), the last rollup, the installation identity, the declared environment of the nodes seen in the last 24 hours with notes, whether days can be closed, the journal status and the daily licence report (last day sent, last failed attempt and the next one) |
+| `php artisan df:stats` or `df:stats status` | this node's declared environment, the buffer in memory and per node, whether requests go to the storage or to memory at the moment and why, any pause (see [When something fails](#when-something-fails)), the last rollup, the installation identity, the declared environment of the nodes seen in the last 24 hours with notes, whether days can be closed, the journal status and the daily licence report (last day sent, last failed attempt and the next one) |
 | `df:stats show [--from= --to= --view= --by= --json]` | the summary, or daily rows of a view grouped by the given dimensions |
 | `df:stats flush [--all]` | store this node's buffered requests now; `--all` also takes the file being written and every node directory |
 | `df:stats rollup [--force]` | store, roll up and close days now |
@@ -167,11 +168,17 @@ code 0.
 Request statistics never change how DreamFactory answers a request, and a failure in them never stops a request,
 a job, a migration or an install:
 
-- **Recording** appends to the buffer without waiting: if a buffer file is busy the next one is used, and if the
-  buffer cannot be written the request is counted as dropped. Requests are never answered more slowly because of it.
-  When writing the buffer keeps failing or is slow on a node (ten errors within a minute, five writes that take a
-  quarter of a second, or one that takes two seconds), recording pauses on that node for a minute, then for twice as
-  long after each further pause within an hour of the last, up to an hour. Requests in a pause are not recorded.
+- **Recording** never pauses and never waits. One request at a time writes to the storage; the others write to the
+  server's memory at that moment. When a write to the storage fails, takes a quarter of a second or does not come
+  back for two seconds, the node records every request in memory instead and stores them in the database from there.
+  A request tries the storage again every two seconds (every 30 seconds where the client waits for that write, as
+  with the Apache module), and recording returns to it as soon as it is fast again. `df:stats status` shows since when
+  and why (`recording: the storage is slow since ...`). No request is missing because of it.
+- **Limits**: the buffer in memory takes at most 16 MB and a quarter of `/dev/shm`, the one on the storage 64 MB
+  (`DF_STATS_SEGMENT_CAP_MB` raises it). Long before a limit is reached, for example while the system database is away
+  for days, buffered requests are combined into one line per kind of request with their number, so the number of
+  requests stays exact. Buffered requests do not expire. If the storage, the memory and the temp directory cannot take
+  a request at all, its time and number are kept in a counter and reported as a gap.
 - **Database work** (storing, rolling up, administrator reads) uses its own connection with short limits: 3 seconds
   to connect, 2 seconds to wait for a lock, and statement timeouts of 5 seconds on web requests (20 seconds for the
   queries of an administrator read) and 30 seconds in `df:stats` commands. Work started from a web request (after a
@@ -179,20 +186,34 @@ a job, a migration or an install:
   starts no statement after its time limit of about 3 seconds and continues with a later run. The requests that
   queued jobs, scheduled tasks and other console commands make are stored at the end of each job or command (and
   after 500 requests or a minute in a long one) with 5-second statements and the same 3-second limit; what cannot be
-  stored then is counted as dropped. A lost connection is not reopened within the same run. Only one run at a time
+  stored then is kept in the node's buffer and stored later. A lost connection is not reopened within the same run. Only one run at a time
   works on a node's buffer.
 - **Pauses**: when the database cannot be reached or is too slow for such a run, the tables are missing or a rollup
   fails, the node pauses that work for 60 seconds, doubling after each further failure up to one hour. A day that
   cannot be closed for another reason pauses only the closing of days; storing, the journal and the licence report of
-  days already closed go on. Recording goes on meanwhile (up to `DF_STATS_SEGMENT_CAP_MB`), and the first run that
-  succeeds ends the pause. `df:stats status` shows `paused (record)`, `paused (db)`, `paused (rollup)`,
-  `paused (close)` or `paused (send)` with the reason and the time it ends; the summary of `GET system/statistics`
-  has the same under `health.paused`, except a pause of recording.
+  days already closed go on. Recording goes on meanwhile, and the first run that succeeds ends the pause.
+  `df:stats status` shows `paused (db)`, `paused (rollup)`, `paused (close)` or `paused (send)` with the reason and
+  the time it ends; the summary of `GET system/statistics` has the same under `health.paused`.
 - **Pauses in the report**: every pause is noted when it starts, and the next day that closes lists the pauses of
   that day (and of earlier days noted after those closed) in its quality block as `paused`: the day, the part
-  (`record`, `db`, `rollup`, `close` or `send`), the reason, the seconds paused, the number of pauses and of nodes.
+  (`db`, `rollup`, `close` or `send`), the reason, the seconds paused, the number of pauses and of nodes.
   The seconds are the length each pause was set to when it started, within that day; a pause that a successful run
-  ends early still counts in full. `enabled_all_day` is `0` for a day on which recording paused.
+  ends early still counts in full.
+- **Recording in the report**: when there is something to say about it, the quality block of a day has `recording`:
+  - `backup`: requests that were recorded in memory or the temp directory while the storage was in trouble (`n`), for
+    how many seconds (`s`) and when, with the reason (`slow`, `failed`, `hung`). They are counted like all others.
+  - `reduced`: requests that were counted with fewer details, for example without the user.
+  - `gaps`: requests that could not be recorded: the first and last time, their number (`n`, or `null` when it is not
+    known) and that of other entries, and the reason (`no_place`: nothing could take them; `backlog`: the buffer was
+    full for so long that its oldest part was given up; `unreadable`: a damaged file). They are in no other figure of
+    the day. Only a day with a gap has `enabled_all_day` `0`, and `paused` then lists the part `record`.
+  - `restarts`: nodes that ended without a clean stop, for example a container that was killed, and the seconds
+    between what they had stored last and their end.
+- **Stopping**: a container of the official image and a pod of the Helm chart store what is in memory when they are
+  stopped. Elsewhere it stays in memory across a restart of php-fpm or the web server; before a server is shut down
+  for good, run `php artisan df:stats flush --all`.
+- **While the storage does not answer**, days still close; the journal and the licence report, which are kept as
+  files, wait until it does.
 - **Licence report**: see [The daily licence report](#the-daily-licence-report). A blocked or slow network never
   slows a request.
 - **Logging**: each kind of failure is logged at most once an hour per node.
@@ -325,7 +346,9 @@ Besides the counts listed under [What is recorded](#what-is-recorded), each clos
 | `nodes` | requests per node, by keyed node id (12 hexadecimal characters; the 200 nodes with the most requests, the rest as `other`) |
 | `traffic` | requests from outside DreamFactory per agent, host and client class, with and without an app key and an admin session (keys such as `a5h3c3k1m0`), and per UTC hour those from browsers and other clients without an admin session |
 | `capacity` | node-hours with at least one recorded request (`active_node_hours`; idle nodes are not seen), CPU hours of the nodes that have a CPU quota, and the node-hours of nodes without one by their CPU count (a pod without a CPU limit sees every core of its host, so these are never turned into CPU hours) |
-| `hours` | requests per UTC hour |
+| `hours` | entries per UTC hour, calls inside DreamFactory included |
+| `request_hours` | requests from outside DreamFactory per UTC hour, as in the `requests` view |
+| `open_days` | requests, calls and entries so far of the later days that are not closed yet |
 | `connectors.env` | the day's connections by class: `sample` (a sample database such as sakila, world, northwind, AdventureWorks, dellstore, pagila, chinook, classicmodels, employees or sportsdb), `nonprod` (a non-production host or database name), `loopback`, `other`, `unknown` |
 
 The inventory (`snapshot`) records the environment of the nodes seen in the last 24 hours, combined in the same way,
@@ -405,7 +428,7 @@ chain. It contains no request data, names, ids, hostnames or addresses.
 When a day is closed, its rows are written in a fixed canonical form, a digest of that form is stored and linked to
 the previous day's digest (a hash chain), and the day is appended to the journal. `df:stats verify` recomputes the
 digests and compares the chain with the journal. This detects accidental loss or edits of stored days, a damaged
-journal, gaps in recording (days with no data, nodes that stopped recording, pauses with their reason) and other data
+journal, gaps in recording (days with no data, nodes that stopped recording, requests that could not be recorded) and other data
 quality issues, which are listed in each day's quality block.
 
 The limits are deliberate and worth knowing:
@@ -435,7 +458,7 @@ container environment; see the df-docker and df-helm READMEs).
 | `DF_STATS_JOURNAL_PATH` | `storage/framework/stats-journal` | Journal directory. Keep it outside every file service root. |
 | `DF_STATS_INLINE_FLUSH` | `auto` | When buffered requests are stored from web requests: `auto` (after the response on php-fpm and LiteSpeed, otherwise through the request to the server itself, see Platform notes), `always` (in the request that starts a new buffer file, on every server API) or `never` (always through the request to the server itself). The scheduler, administrator reads and `df:stats` commands store them too. |
 | `DF_STATS_INTERNAL_BASE_URL` | empty | Origin DreamFactory uses to call itself, for example `http://127.0.0.1`. The installers and the Docker image set it. The request to the server itself (see Platform notes) is only sent to an IP address. |
-| `DF_STATS_SEGMENT_CAP_MB` | `64` | Per-node limit of buffered, not yet stored requests, in MB. |
+| `DF_STATS_SEGMENT_CAP_MB` | `64` | Per-node limit of buffered, not yet stored requests, in MB; at least 64 (see [When something fails](#when-something-fails)). |
 | `DF_STATS_RETENTION_DAYS` | `400` | Days the daily records are kept (minimum 400). |
 | `DF_STATS_PROXY` | empty | Proxy for the daily licence report (`scheme://host:port`). Empty: `HTTPS_PROXY` (or `ALL_PROXY`) and `NO_PROXY` apply when the PHP process sees them (see [The daily licence report](#the-daily-licence-report)). |
 
@@ -451,7 +474,9 @@ the settings they started with until they restart.
   `php artisan df:stats rollup --scheduled` every 15 minutes, and, when Microsoft Defender is present, excludes
   `storage\framework\stats` from its scans.
 - **Docker**: keep `storage/` on a volume (the shipped compose files do). Containers that share a volume each use
-  their own buffer directory; the buffer of a re-created container is picked up by the next one.
+  their own buffer directory; the buffer of a re-created container is picked up by the next one. `docker stop` stores
+  what is buffered before the container ends, within the ten seconds Docker allows by default. The container's
+  `/dev/shm` (64 MB unless `--shm-size` or `shm_size` says otherwise) is large enough.
 - **Kubernetes (Helm)**: a `preStop` hook stores a pod's buffer before the pod stops. Enable the chart's optional
   storage volume to keep `storage/` across pod restarts. Each pod reads its namespace from the file
   `/var/run/secrets/kubernetes.io/serviceaccount/namespace` for its environment facts; only that file is read, never
