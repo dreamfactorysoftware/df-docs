@@ -124,7 +124,7 @@ The views are:
 
 | View | Counts |
 |------|--------|
-| `requests` | requests from outside DreamFactory that reached a data, file, remote or GraphQL service and were not answered with 401, 403 or 429; requests of the admin interface are left out |
+| `requests` | REST, GraphQL and file requests from outside DreamFactory that reached a service other than a system service (databases, files, remote, scripted and AI services, among others) and were not answered with 401, 403 or 429. Left out: system, user, API docs, email, log, cache, limit, event, authentication and MCP services, requests rejected before they reach a service, and requests of administrators in the admin interface |
 | `requests_incl_admin_ui` | the same, including the admin interface |
 | `calls` | the same requests whatever their status, plus MCP tool calls (each tool call once); System API MCP tool calls and AI gateway calls are listed on their own lines |
 | `requests_uncached`, `calls_uncached` | the two views above without responses served from the cache |
