@@ -168,12 +168,14 @@ code 0.
 Request statistics never change how DreamFactory answers a request, and a failure in them never stops a request,
 a job, a migration or an install:
 
-- **Recording** never pauses and never waits. One request at a time writes to the storage; the others write to the
-  server's memory at that moment. When a write to the storage fails, takes a quarter of a second or does not come
-  back for two seconds, the node records every request in memory instead and stores them in the database from there.
-  A request tries the storage again every two seconds (every 30 seconds where the client waits for that write, as
-  with the Apache module), and recording returns to it as soon as it is fast again. `df:stats status` shows since when
-  and why (`recording: the storage is slow since ...`). No request is missing because of it.
+- **Recording** never pauses, and a request never waits for another one. One request at a time writes to the
+  storage; the others write to the server's memory at that moment. When a write to the storage fails, takes a quarter
+  of a second or does not come back for two seconds, the node records every request in memory instead and stores them
+  in the database from there. A request tries the storage again every two seconds (every 30 seconds where the client
+  waits for that write, as with the Apache module), and recording returns to it as soon as it is fast again.
+  `df:stats status` shows since when and why (`recording: the storage is slow since ...`). No request is missing
+  because of it. A storage that does not answer at all keeps the one process that was writing to it (two when the
+  memory is full as well) until it answers again; where the client waits for that write, that client waits too.
 - **Limits**: the buffer in memory takes at most 16 MB and a quarter of `/dev/shm`, the one on the storage 64 MB
   (`DF_STATS_SEGMENT_CAP_MB` raises it). Long before a limit is reached, for example while the system database is away
   for days, buffered requests are combined into one line per kind of request with their number, so the number of
